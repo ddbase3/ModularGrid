@@ -31,7 +31,7 @@ function addLog(message) {
 
 const layout = createClassicLayout({
 	top: ['toolbar', 'actions'],
-	bottom: ['footerInfo', 'footerPaging']
+	bottom: ['footerInfo']
 });
 
 const grid = new ModularGrid('#row-actions-grid', {
@@ -51,6 +51,7 @@ const grid = new ModularGrid('#row-actions-grid', {
 		ResetPlugin
 	],
 	pluginOptions: {
+		paging: { zone: 'footerInfo', order: 30 },
 		rowActions: {
 			items: ({ row }) => {
 				return [

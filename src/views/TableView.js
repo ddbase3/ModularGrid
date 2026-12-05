@@ -591,7 +591,9 @@ function canAppendRows(state, renderSignature, rowIdentities, activeDetailIdenti
 		return false;
 	}
 
-	return hasMatchingPrefix(state.rowIdentities, rowIdentities);
+	return hasMatchingPrefix(state.rowIdentities, rowIdentities)
+		&& state.rows?.length === state.rowIdentities.length
+		&& state.rows.every((row, index) => JSON.stringify(row) === JSON.stringify(viewModel.rows[index]));
 }
 
 function canRefreshBodyOnly(state, renderSignature, rowIdentities, groupingKey, headerStateSignature, viewModel) {
@@ -801,6 +803,73 @@ function renderBodyIntoTbody(tbody, grid, viewModel, renderColumns, rowDetailOpt
 	return {
 		visualRowNumber
 	};
+}
+
+// Reconcile a bounded refreshed snapshot using the already rendered row nodes.
+// A stable, unique domain identity is mandatory for node reuse.
+function reconcileRefreshedBody(state, grid, viewModel, renderColumns, rowDetailOptions, tableOptions, groupingOptions) {
+	const rows = viewModel.rows;
+	const previousRows = state.rows || [];
+	const previousNodes = Array.from(state.tbody.querySelectorAll(':scope > .mg-row'));
+	const oldIds = state.rowIdentities;
+	const newIds = buildRowIdentityList(rows, rowDetailOptions);
+	const stable = previousRows.length === previousNodes.length
+		&& oldIds.length === previousRows.length
+		&& new Set(oldIds).size === oldIds.length && new Set(newIds).size === newIds.length
+		&& [...oldIds, ...newIds].every(id => !id.startsWith('index:'));
+	const scroll = state.scroll;
+	const scrollTop = scroll.scrollTop;
+	const overflowAnchor = scroll.style.overflowAnchor;
+	scroll.style.overflowAnchor = 'none';
+	let anchor = null;
+	let anchorTop = 0;
+	let bodyState;
+	try {
+		if (!stable || rows.length === 0) {
+			// The ordinary body renderer remains authoritative for unkeyed rows and empty lists.
+			bodyState = renderBodyIntoTbody(state.tbody, grid, viewModel, renderColumns, rowDetailOptions, tableOptions, groupingOptions, '');
+		} else {
+			const retained = new Set(newIds);
+			const old = new Map(oldIds.map((id, index) => [id, { row: previousRows[index], node: previousNodes[index] }]));
+			if (scrollTop > 0) {
+				const top = scroll.getBoundingClientRect().top + (state.table.tHead?.getBoundingClientRect().height || 0);
+				const index = previousNodes.findIndex((node, i) => retained.has(oldIds[i]) && node.getBoundingClientRect().bottom > top);
+				if (index !== -1) {
+					anchor = previousNodes[index];
+					anchorTop = anchor.getBoundingClientRect().top;
+				}
+			}
+			state.tbody.querySelectorAll(':scope > .mg-empty-row').forEach(node => node.remove());
+			old.forEach(({ node }, id) => { if (!retained.has(id)) node.remove(); });
+			rows.forEach((row, index) => {
+				const prior = old.get(newIds[index]);
+				let node = prior?.node;
+				if (!prior || JSON.stringify(prior.row) !== JSON.stringify(row)) {
+					appendDataRow(state.tbody, row, grid, viewModel, renderColumns, rowDetailOptions, tableOptions, index + 1);
+					const replacement = state.tbody.lastElementChild;
+					if (anchor === node) anchor = replacement;
+					node?.remove();
+					node = replacement;
+				}
+				node.classList.remove('mg-row-even', 'mg-row-odd');
+				const zebra = getZebraClassNames(index + 1, tableOptions).rowClassName;
+				if (zebra) node.classList.add(zebra);
+				const current = state.tbody.children[index];
+				if (current !== node) state.tbody.insertBefore(node, current || null);
+			});
+			bodyState = { visualRowNumber: rows.length };
+		}
+		if (scrollTop === 0) {
+			scroll.scrollTop = 0;
+		} else if (anchor?.isConnected) {
+			scroll.scrollTop += anchor.getBoundingClientRect().top - anchorTop;
+		} else {
+			scroll.scrollTop = scrollTop;
+		}
+	} finally {
+		scroll.style.overflowAnchor = overflowAnchor;
+	}
+	return bodyState;
 }
 
 function createLoadingOverlay(grid) {
@@ -1013,6 +1082,27 @@ export class TableView {
 			return;
 		}
 
+		if (viewModel.reconcileRows && previousState?.mode === 'data'
+			&& !groupingKey && !previousState.groupingKey
+			&& !rowDetailOptions.enabled && !viewModel.loading && !viewModel.loadingMore
+			&& previousState.renderSignature === renderSignature
+			&& previousState.headerStateSignature === headerStateSignature
+			&& previousState.selectionSignature === selectionSignature
+			&& previousState.textDisplaySignature === textDisplaySignature) {
+			const bodyState = reconcileRefreshedBody(previousState, grid, viewModel, renderColumns, rowDetailOptions, tableOptions, groupingOptions);
+			applyPinnedColumnStyles(previousState.table, renderColumns);
+			storeTableViewState(container, {
+				...previousState,
+				rows: viewModel.rows,
+				rowIdentities,
+				activeDetailIdentities,
+				detailStateSignature,
+				visualRowNumber: bodyState.visualRowNumber,
+				loadingOverlay: null
+			});
+			return;
+		}
+
 		if (canReuseDuringLoadingMore(previousState, renderSignature, rowIdentities, groupingKey, viewModel, detailStateSignature, textDisplaySignature, selectionSignature)) {
 			return;
 		}
@@ -1041,6 +1131,7 @@ export class TableView {
 				renderSignature,
 				headerStateSignature,
 				groupingKey,
+				rows: viewModel.rows,
 				rowIdentities,
 				activeDetailIdentities,
 				detailStateSignature,
@@ -1085,6 +1176,7 @@ export class TableView {
 				renderSignature,
 				headerStateSignature,
 				groupingKey,
+				rows: viewModel.rows,
 				rowIdentities,
 				activeDetailIdentities,
 				detailStateSignature,
@@ -1360,6 +1452,9 @@ export class TableView {
 		table.appendChild(tbody);
 		scrollInner.appendChild(table);
 		scroll.appendChild(scrollInner);
+		const syncScrolled = () => scroll.classList.toggle('mg-table-scrolled', scroll.scrollTop > 0);
+		scroll.addEventListener('scroll', syncScrolled, { passive: true });
+		syncScrolled();
 		container.appendChild(scroll);
 
 		applyPinnedColumnStyles(table, renderColumns);
@@ -1372,6 +1467,7 @@ export class TableView {
 			renderSignature,
 			headerStateSignature,
 			groupingKey,
+			rows: viewModel.rows,
 			rowIdentities,
 			activeDetailIdentities,
 			detailStateSignature,

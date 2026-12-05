@@ -1,3 +1,4 @@
+import { addControlIcon } from '../utils/icons.js';
 import { attachFloatingDropdown, setFloatingDropdownOpenState } from '../utils/dropdown.js';
 import { normalizeColumnPinning } from '../utils/columnPinning.js';
 
@@ -95,6 +96,7 @@ function renderColumnMenu(context, options) {
 	const summary = document.createElement('summary');
 	summary.className = 'mg-button mg-dropdown-summary';
 	summary.textContent = options.buttonLabel;
+	addControlIcon(summary, 'layout-three-columns');
 
 	const menu = document.createElement('div');
 	menu.className = 'mg-dropdown-menu';

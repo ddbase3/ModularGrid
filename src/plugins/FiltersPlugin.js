@@ -1,3 +1,6 @@
+import { addControlIcon, createIconControl } from '../utils/icons.js';
+import { applyLocalFilters, appendFilterOptions, applyFilterControlMetadata, createClearableTextControl, getFilterIcon, getFilterLabel } from '../utils/filterControls.js';
+
 function resolveOptions(context) {
 	return {
 		zone: 'toolbar',
@@ -115,26 +118,12 @@ function scheduleFieldUpdate(context, options, field, value) {
 function renderSelectField(context, options, field, value) {
 	const wrapper = document.createElement('div');
 	wrapper.className = 'mg-control-group mg-filter-group';
-
-	const label = document.createElement('label');
-	label.className = 'mg-label';
-	label.textContent = field.label || field.key;
+	wrapper.dataset.filterKey = field.key;
 
 	const select = document.createElement('select');
 	select.className = 'mg-select';
-	select.dataset.mgFocusKey = `filter-${options.stateKey}-${field.key}`;
-
-	(field.options || []).forEach((entry) => {
-		const option = document.createElement('option');
-		option.value = entry.value;
-		option.textContent = entry.label;
-
-		if (String(entry.value) === String(value ?? '')) {
-			option.selected = true;
-		}
-
-		select.appendChild(option);
-	});
+	applyFilterControlMetadata(select, options, field);
+	appendFilterOptions(select, field, value);
 
 	if (field.width) {
 		select.style.width = `${field.width}px`;
@@ -144,8 +133,7 @@ function renderSelectField(context, options, field, value) {
 		scheduleFieldUpdate(context, options, field, select.value);
 	});
 
-	wrapper.appendChild(label);
-	wrapper.appendChild(select);
+	wrapper.appendChild(createIconControl(select, getFilterIcon(field, 'funnel')));
 
 	return wrapper;
 }
@@ -153,17 +141,14 @@ function renderSelectField(context, options, field, value) {
 function renderTextField(context, options, field, value) {
 	const wrapper = document.createElement('div');
 	wrapper.className = 'mg-control-group mg-filter-group';
-
-	const label = document.createElement('label');
-	label.className = 'mg-label';
-	label.textContent = field.label || field.key;
+	wrapper.dataset.filterKey = field.key;
 
 	const input = document.createElement('input');
 	input.type = field.type === 'search' ? 'search' : 'text';
 	input.className = 'mg-input';
-	input.placeholder = field.placeholder || '';
+	input.placeholder = field.placeholder || getFilterLabel(field);
 	input.value = value ?? '';
-	input.dataset.mgFocusKey = `filter-${options.stateKey}-${field.key}`;
+	applyFilterControlMetadata(input, options, field);
 
 	if (field.width) {
 		input.style.width = `${field.width}px`;
@@ -173,8 +158,9 @@ function renderTextField(context, options, field, value) {
 		scheduleFieldUpdate(context, options, field, input.value);
 	});
 
-	wrapper.appendChild(label);
-	wrapper.appendChild(input);
+	wrapper.appendChild(createClearableTextControl(input, `${context.getString('clear')}: ${getFilterLabel(field)}`, () => {
+		context.execute('setFilterValue', { key: field.key, value: '' });
+	}, getFilterIcon(field, 'search')));
 
 	return wrapper;
 }
@@ -186,7 +172,7 @@ function renderCheckboxField(context, options, field, value) {
 	const input = document.createElement('input');
 	input.type = 'checkbox';
 	input.checked = value === true;
-	input.dataset.mgFocusKey = `filter-${options.stateKey}-${field.key}`;
+	applyFilterControlMetadata(input, options, field);
 
 	input.addEventListener('change', () => {
 		scheduleFieldUpdate(context, options, field, input.checked);
@@ -220,6 +206,11 @@ function renderField(context, options, field, value) {
 export const FiltersPlugin = {
 	name: 'filters',
 
+	filterRows(context, rows) {
+		const options = resolveOptions(context);
+		return applyLocalFilters(rows, options.fields, context.peekState()[options.stateKey] || {});
+	},
+
 	install(context) {
 		const options = resolveOptions(context);
 		const currentState = context.peekState()[options.stateKey] || {};
@@ -227,12 +218,17 @@ export const FiltersPlugin = {
 
 		context._filtersPluginTimers = {};
 
+		context._filterResetDispose = context.events.on('grid:reset', ({ sections }) => {
+			if (sections.includes(options.stateKey)) clearTimers(context);
+		});
+
 		context.setState({
 			[options.stateKey]: initialState
 		});
 	},
 
 	destroy(context) {
+		context._filterResetDispose?.();
 		clearTimers(context);
 	},
 
@@ -243,6 +239,12 @@ export const FiltersPlugin = {
 
 			if (!key) {
 				return context.grid;
+			}
+
+			const timers = context._filtersPluginTimers || {};
+			if (Object.prototype.hasOwnProperty.call(timers, key)) {
+				window.clearTimeout(timers[key]);
+				delete timers[key];
 			}
 
 			const currentState = getFilterState(context, options);
@@ -296,6 +298,7 @@ export const FiltersPlugin = {
 						clearButton.type = 'button';
 						clearButton.className = 'mg-button mg-filter-clear';
 						clearButton.textContent = options.clearLabel;
+						addControlIcon(clearButton, 'x');
 
 						clearButton.addEventListener('click', () => {
 							context.execute('clearFilters');

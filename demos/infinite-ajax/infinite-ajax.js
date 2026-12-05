@@ -1,4 +1,5 @@
 import {
+	ActionStatusPlugin,
 	AjaxAdapter,
 	BulkActionsPlugin,
 	ColumnVisibilityPlugin,
@@ -423,6 +424,7 @@ grid = new ModularGrid('#infinite-ajax-grid', {
 		FiltersPlugin,
 		HeaderMenuPlugin,
 		InfoPlugin,
+		ActionStatusPlugin,
 		SelectionPlugin,
 		RowActionsPlugin,
 		BulkActionsPlugin,
@@ -434,6 +436,7 @@ grid = new ModularGrid('#infinite-ajax-grid', {
 		InfiniteScrollPlugin
 	],
 	pluginOptions: {
+		actionStatus: { zone: 'statusZone', order: 30, element: logElement },
 		search: {
 			zone: 'topLine1',
 			order: 10,
@@ -807,9 +810,6 @@ grid.on('bulkAction:run', ({ selectedRowIds }) => {
 	setLog(`Bulk action on IDs: ${selectedRowIds.join(', ') || 'none'}`);
 });
 
-grid.on('data:appended', ({ appendedCount, totalLoaded }) => {
-	setLog(`Loaded ${appendedCount} more records. ${totalLoaded} records are currently loaded.`);
-});
 
 grid.on('detail:loaded', ({ rowId, payload }) => {
 	const childCount = Array.isArray(payload?.children) ? payload.children.length : 0;
@@ -830,7 +830,6 @@ grid.on('detail:child:error', ({ child, childId, error }) => {
 });
 
 await grid.init();
-setLog(`Initial batch loaded. Scroll to append the next ${BATCH_SIZE} records automatically.`);
 
 window.infiniteAjaxGrid = grid;
 

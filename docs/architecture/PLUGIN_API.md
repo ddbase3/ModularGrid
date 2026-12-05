@@ -313,3 +313,11 @@ await grid.init();
 
 The plugin API should become stable enough that most future features can be added without major core rewrites.
 
+
+## Action status contribution
+
+Use `ActionStatusPlugin` for an existing attached HTML status element outside the grid root. Configure `pluginOptions.actionStatus.element`, `zone` (default `footerInfo`), `order` (default `20`) and `announce` (default `true`). The plugin moves the actual element, reuses it on render and restores it on destroy. Existing action handlers continue updating that element. It does not copy messages, add a state model or own domain actions. Use `announce: false` for structured results that should not be announced as a single status message. Pair the contribution with InfoPlugin and PagingPlugin in the same zone.
+
+## Local row filtering
+
+An installed plugin may implement `filterRows(context, rows)` to return a subset of the supplied canonical rows. The core invokes these hooks in installation order only in its existing local preparation pipeline, before search, sorting and paging. Hooks must not mutate rows, replace the adapter, or maintain another filtered-row store. Server mode does not invoke them. `FiltersPlugin` and `CompactFiltersPlugin` share the explicitly configured `match` operators `equals`, `includes` and `contains`. Empty values are inactive; `0` remains an active value. Omitting `match` preserves the existing filter-state-only behavior.

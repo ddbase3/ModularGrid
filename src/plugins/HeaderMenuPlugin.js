@@ -1,4 +1,5 @@
 import { createElement } from '../utils/dom.js';
+import { appendMenuActionContent } from '../utils/icons.js';
 import { getAdjacentReorderTarget } from '../utils/columnPinning.js';
 import { attachFloatingDropdown, setFloatingDropdownOpenState } from '../utils/dropdown.js';
 
@@ -300,7 +301,8 @@ function buildDefaultItems(context, column, options) {
 		sortConfig.sortOptions.forEach((sortOption) => {
 			items.push({
 				key: `sort-${sortOption.key}-asc`,
-				label: `${options.labels.sortBy} ${sortOption.label || sortOption.key} ${context.getString('ascending')}`,
+				label: `${sortOption.label || sortOption.key} ${context.getString('ascending')}`,
+				group: 'sort', icon: 'arrow-up',
 				disabled: currentSortKey === sortOption.key && currentSortDirection === 'asc',
 				onClick() {
 					setSort(context, sortOption.key, 'asc');
@@ -309,7 +311,8 @@ function buildDefaultItems(context, column, options) {
 
 			items.push({
 				key: `sort-${sortOption.key}-desc`,
-				label: `${options.labels.sortBy} ${sortOption.label || sortOption.key} ${context.getString('descending')}`,
+				label: `${sortOption.label || sortOption.key} ${context.getString('descending')}`,
+				group: 'sort', icon: 'arrow-down',
 				disabled: currentSortKey === sortOption.key && currentSortDirection === 'desc',
 				onClick() {
 					setSort(context, sortOption.key, 'desc');
@@ -318,11 +321,23 @@ function buildDefaultItems(context, column, options) {
 		});
 	}
 
+	if (options.showClearSortAction !== false && currentSortKey !== '') {
+		items.push({
+			key: 'clear-sort',
+			group: 'sort', icon: 'x',
+			label: options.labels.clearSort,
+			onClick() {
+				clearSort(context);
+			}
+		});
+	}
+
 	if (options.showPinActions !== false) {
 		if (pinnedSide === 'left') {
 			if (pinningContext.lastLeftPinned?.key === column.key) {
 				items.push({
 					key: 'unpin-left',
+					group: 'arrangement', icon: 'pin-angle-fill',
 					label: options.labels.unpinLeft,
 					onClick() {
 						setPinnedState(context, column.key, null);
@@ -334,6 +349,7 @@ function buildDefaultItems(context, column, options) {
 			if (pinningContext.firstRightPinned?.key === column.key) {
 				items.push({
 					key: 'unpin-right',
+					group: 'arrangement', icon: 'pin-angle-fill',
 					label: options.labels.unpinRight,
 					onClick() {
 						setPinnedState(context, column.key, null);
@@ -345,6 +361,7 @@ function buildDefaultItems(context, column, options) {
 			if (pinningContext.firstUnpinned?.key === column.key) {
 				items.push({
 					key: 'pin-left',
+					group: 'arrangement', icon: 'pin-angle',
 					label: options.labels.pinLeft,
 					onClick() {
 						setPinnedState(context, column.key, 'left');
@@ -355,6 +372,7 @@ function buildDefaultItems(context, column, options) {
 			if (pinningContext.lastUnpinned?.key === column.key) {
 				items.push({
 					key: 'pin-right',
+					group: 'arrangement', icon: 'pin-angle',
 					label: options.labels.pinRight,
 					onClick() {
 						setPinnedState(context, column.key, 'right');
@@ -371,7 +389,8 @@ function buildDefaultItems(context, column, options) {
 			const position = step === -1 ? 'before' : 'after';
 			items.push({
 				key: `move-column-${position}`,
-				label: `${context.getString('moveColumn', { column: column.label || column.key })}: ${step === -1 ? '←' : '→'} ${target.label || target.key}`,
+				label: context.getString(step === -1 ? 'moveColumnLeft' : 'moveColumnRight'),
+				group: 'arrangement', icon: step === -1 ? 'arrow-left' : 'arrow-right',
 				onClick() {
 					preserveTableScroll(context, () => context.execute('moveColumn', {
 						fromKey: column.key,
@@ -383,19 +402,10 @@ function buildDefaultItems(context, column, options) {
 		}
 	}
 
-	if (options.showClearSortAction !== false && currentSortKey !== '') {
-		items.push({
-			key: 'clear-sort',
-			label: options.labels.clearSort,
-			onClick() {
-				clearSort(context);
-			}
-		});
-	}
-
 	if (options.showHideColumnAction !== false && !isLocked && visibleColumnCount > 1) {
 		items.push({
 			key: 'hide-column',
+			group: 'visibility', icon: 'eye-slash',
 			label: options.labels.hideColumn,
 			onClick() {
 				hideColumn(context, column.key);
@@ -501,7 +511,18 @@ function renderHeaderMenu(column, grid, context, options) {
 
 	summary.textContent = options.buttonLabel;
 	summary.title = context.getString('columnMenu');
+	summary.setAttribute('aria-label', `${context.getString('columnMenu')}: ${column.label || column.key}`);
 	summary.dataset.mgFocusKey = `column-menu-${encodeURIComponent(column.key)}`;
+
+	const title = createElement('div', 'mg-header-menu-title');
+	title.textContent = context.getString('columnMenu');
+	menu.appendChild(title);
+	const groupLabels = {
+		sort: context.getString('dataSort'),
+		arrangement: context.getString('columnArrangement')
+	};
+	let currentGroup = null;
+	let section = null;
 
 	items.forEach((item) => {
 		if (!item || typeof item !== 'object') {
@@ -523,7 +544,7 @@ function renderHeaderMenu(column, grid, context, options) {
 
 		const button = createElement('button', 'mg-menu-action mg-header-menu-action');
 		button.type = 'button';
-		button.textContent = item.label || item.key || context.getString('action');
+		appendMenuActionContent(button, item.label || item.key || context.getString('action'), item.icon);
 		button.dataset.mgHeaderMenuAction = item.key || 'action';
 
 		const disabled = typeof item.isDisabled === 'function'
@@ -559,7 +580,19 @@ function renderHeaderMenu(column, grid, context, options) {
 			}
 		});
 
-		menu.appendChild(button);
+		const group = item.group || 'custom';
+		if (group !== currentGroup || !section) {
+			section = createElement('div', 'mg-header-menu-section');
+			section.dataset.mgMenuGroup = group;
+			if (groupLabels[group]) {
+				const heading = createElement('div', 'mg-header-menu-section-title');
+				heading.textContent = groupLabels[group];
+				section.appendChild(heading);
+			}
+			menu.appendChild(section);
+			currentGroup = group;
+		}
+		section.appendChild(button);
 	});
 
 	labelStack.appendChild(labelButton);

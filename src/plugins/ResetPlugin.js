@@ -1,3 +1,4 @@
+import { addControlIcon } from '../utils/icons.js';
 function resolveOptions(context) {
 	return {
 		zone: 'actions',
@@ -75,6 +76,7 @@ export const ResetPlugin = {
 					button.type = 'button';
 					button.className = 'mg-button';
 					button.textContent = options.label;
+					addControlIcon(button, 'arrow-counterclockwise');
 
 					button.addEventListener('click', () => {
 						context.execute('resetGridState', {

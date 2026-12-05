@@ -24,7 +24,7 @@ const data = [
 
 const layout = createClassicLayout({
 	top: ['toolbar', 'actions'],
-	bottom: ['footerInfo', 'footerPaging']
+	bottom: ['footerInfo']
 });
 
 const grid = new ModularGrid('#reset-storage-grid', {
@@ -42,6 +42,7 @@ const grid = new ModularGrid('#reset-storage-grid', {
 		LocalStoragePlugin
 	],
 	pluginOptions: {
+		paging: { zone: 'footerInfo', order: 30 },
 		reset: {
 			zone: 'actions',
 			order: 10,

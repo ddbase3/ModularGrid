@@ -35,10 +35,11 @@ function renderStatusBadge(value) {
 
 const layout = createClassicLayout({
 	top: ['toolbar', 'actions'],
-	bottom: ['footerInfo', 'footerPaging']
+	bottom: ['footerInfo']
 });
 
 const grid = new ModularGrid('#demo-grid', {
+	pluginOptions: { paging: { zone: 'footerInfo', order: 30 } },
 	layout,
 	data: demoData,
 	pageSize: 5,

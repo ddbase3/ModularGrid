@@ -1,3 +1,4 @@
+import { createIcon } from '../utils/icons.js';
 import { attachFloatingDropdown, setFloatingDropdownOpen } from '../utils/dropdown.js';
 
 function resolveOptions(context) {
@@ -575,6 +576,7 @@ function createControl(context, options, field) {
 	label.className = 'mg-tree-filter-label';
 	label.textContent = field.shortLabel || field.label || key;
 
+	if (field.icon !== false) summary.appendChild(createIcon(field.icon || 'diagram-3'));
 	summary.appendChild(label);
 	summary.appendChild(createBreadcrumb(context, options, field, runtime, selectedId, control));
 

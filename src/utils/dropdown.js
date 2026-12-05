@@ -105,28 +105,6 @@ function clearActiveFloatingDropdown(grid, stateKey, details = null) {
 	delete store[stateKey];
 }
 
-function getContextRect(trigger, grid) {
-	const margin = 8;
-	const tableScroll = trigger?.closest?.('.mg-table-scroll');
-
-	if (tableScroll instanceof HTMLElement) {
-		return tableScroll.getBoundingClientRect();
-	}
-
-	if (grid?.container instanceof HTMLElement) {
-		return grid.container.getBoundingClientRect();
-	}
-
-	return {
-		top: margin,
-		right: window.innerWidth - margin,
-		bottom: window.innerHeight - margin,
-		left: margin,
-		width: Math.max(0, window.innerWidth - (margin * 2)),
-		height: Math.max(0, window.innerHeight - (margin * 2))
-	};
-}
-
 function clamp(value, min, max) {
 	return Math.max(min, Math.min(value, max));
 }
@@ -207,7 +185,7 @@ function restoreMenuMount(menu) {
 	originalMount.parent.appendChild(menu);
 }
 
-function positionFloatingDropdown(details, summary, menu, grid, preferredAlign = 'end') {
+function positionFloatingDropdown(details, summary, menu, preferredAlign = 'end') {
 	if (!(details instanceof HTMLElement) || !(summary instanceof HTMLElement) || !(menu instanceof HTMLElement)) {
 		return;
 	}
@@ -219,7 +197,6 @@ function positionFloatingDropdown(details, summary, menu, grid, preferredAlign =
 	const margin = 8;
 	const gap = 4;
 	const triggerRect = summary.getBoundingClientRect();
-	const contextRect = getContextRect(summary, grid);
 
 	menu.classList.add('mg-dropdown-menu-floating');
 	menu.style.position = 'fixed';
@@ -231,20 +208,11 @@ function positionFloatingDropdown(details, summary, menu, grid, preferredAlign =
 	const menuWidth = Math.ceil(menu.offsetWidth || parseFloat(window.getComputedStyle(menu).minWidth) || 180);
 	const align = resolveHorizontalAlignment(triggerRect, menuWidth, preferredAlign);
 
-	const availableBelow = Math.max(
-		80,
-		Math.min(window.innerHeight - margin, contextRect.bottom - margin) - (triggerRect.bottom + gap)
-	);
-
-	const availableAbove = Math.max(
-		80,
-		triggerRect.top - Math.max(margin, contextRect.top + margin) - gap
-	);
-
-	const openUpward = availableBelow < 220 && availableAbove > availableBelow;
-	const availableHeight = openUpward ? availableAbove : availableBelow;
-	const contextHeightLimit = Math.max(160, Math.floor((contextRect.height || window.innerHeight) - (margin * 2)));
-	const maxHeight = Math.max(120, Math.min(availableHeight, contextHeightLimit));
+	const naturalHeight = menu.scrollHeight + (menu.offsetHeight - menu.clientHeight);
+	const availableBelow = Math.max(0, window.innerHeight - margin - triggerRect.bottom - gap);
+	const availableAbove = Math.max(0, triggerRect.top - margin - gap);
+	const openUpward = naturalHeight > availableBelow && availableAbove > availableBelow;
+	const maxHeight = Math.max(0, openUpward ? availableAbove : availableBelow);
 
 	menu.style.maxHeight = `${Math.round(maxHeight)}px`;
 	menu.style.overflowY = 'auto';
@@ -313,6 +281,18 @@ function cleanupDetachedFloatingDropdowns() {
 	});
 }
 
+// Use the existing dropdown ownership for refresh and destruction.
+export function hasOpenGridDropdown(grid) {
+	return !!grid.container.querySelector('.mg-dropdown-open, .mg-dropdown[open]');
+}
+
+export function closeGridDropdowns(grid) {
+	grid.container.querySelectorAll('.mg-dropdown-open, .mg-dropdown[open]').forEach(details => {
+		setFloatingDropdownOpen(details, false);
+	});
+	cleanupDetachedFloatingDropdowns();
+}
+
 export function isFloatingDropdownOpen(grid, stateKey) {
 	if (!grid || !stateKey) {
 		return false;
@@ -350,7 +330,7 @@ export function attachFloatingDropdown(details, {
 	const requestPosition = () => {
 		window.cancelAnimationFrame(rafId);
 		rafId = window.requestAnimationFrame(() => {
-			positionFloatingDropdown(details, summary, menu, grid, preferredAlign);
+			positionFloatingDropdown(details, summary, menu, preferredAlign);
 		});
 	};
 

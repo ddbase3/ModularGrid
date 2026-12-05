@@ -29,7 +29,10 @@ export class GridDataController {
 			mode: loadMode
 		});
 
-		const result = await this.grid.adapter.load(request, this.grid);
+		const result = await this.grid.adapter.load(request, this.grid, { signal: options.signal });
+		if (options.signal?.aborted) {
+			throw new DOMException('Aborted', 'AbortError');
+		}
 		const normalized = this.normalizeResult(result);
 
 		this.grid.events.emit('data:after-load', {
@@ -57,7 +60,8 @@ export class GridDataController {
 		return {
 			rows: result.rows,
 			total: typeof result.total === 'number' ? result.total : result.rows.length,
-			columns: Array.isArray(result.columns) ? result.columns : null
+			columns: Array.isArray(result.columns) ? result.columns : null,
+			payload: result.payload
 		};
 	}
 }

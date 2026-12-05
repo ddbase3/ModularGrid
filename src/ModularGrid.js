@@ -7,6 +7,7 @@ import { GridPluginManager } from './core/GridPluginManager.js';
 import { GridStateStore } from './core/GridStateStore.js';
 import { GridViewManager } from './core/GridViewManager.js';
 import { clearElement } from './utils/dom.js';
+import { closeGridDropdowns } from './utils/dropdown.js';
 import { cloneValue, deepMerge } from './utils/object.js';
 import { isUtilityColumn, normalizeColumnPinning, resolveEffectivePinnedSide } from './utils/columnPinning.js';
 import { TableView } from './views/TableView.js';
@@ -60,8 +61,8 @@ const DEFAULT_STRINGS = {
 	pinRight: 'Pin right',
 	unpinLeft: 'Unpin left',
 	unpinRight: 'Unpin right',
-	ascending: 'asc',
-	descending: 'desc',
+	ascending: 'ascending',
+	descending: 'descending',
 	unpinAll: 'Unpin all',
 	resetColumns: 'Reset columns',
 	loading: 'Loading...',
@@ -81,6 +82,10 @@ const DEFAULT_STRINGS = {
 	less: 'Less',
 	metric: 'Metric {index}',
 	columnMenu: 'Column menu',
+	dataSort: 'Data sorting',
+	columnArrangement: 'Column arrangement',
+	moveColumnLeft: 'Move column left',
+	moveColumnRight: 'Move column right',
 	loadingDetail: 'Loading detail...',
 	detailLoadFailed: 'Failed to load detail.',
 	details: 'Details',
@@ -90,7 +95,15 @@ const DEFAULT_STRINGS = {
 	noTreeMatches: 'No matching nodes found.',
 	noTreeNodes: 'No nodes available.',
 	treeLoadFailed: 'Tree could not be loaded.',
-	toggleTreeNode: 'Expand or collapse node'
+	toggleTreeNode: 'Expand or collapse node',
+	autoRefreshPause: 'Pause live updates',
+	autoRefreshResume: 'Resume live updates',
+	autoRefreshReload: 'Reload now',
+	autoRefreshLive: 'Live ({seconds}s)',
+	autoRefreshPaused: 'Paused',
+	autoRefreshUpdated: 'Updated: {time}',
+	autoRefreshFailed: 'Update failed',
+	autoRefreshDenied: 'Access denied'
 };
 
 function formatString(template, replacements = {}) {
@@ -254,6 +267,9 @@ export class ModularGrid {
 		this.initialStateSnapshot = this.store.getState();
 		this.serverReloadTimer = null;
 		this.activeLoadSequence = 0;
+		this.activeLoad = null;
+		this.destroyed = false;
+		this.reconcilingRows = false;
 
 		this.registerBuiltInCommands();
 	}
@@ -404,6 +420,7 @@ export class ModularGrid {
 			return;
 		}
 
+		this.cancelActiveLoad();
 		this.requestServerReload(this.hasServerSearchChange(previous, current));
 	}
 
@@ -462,13 +479,66 @@ export class ModularGrid {
 		}
 	}
 
-	nextLoadSequence() {
-		this.activeLoadSequence += 1;
-		return this.activeLoadSequence;
+	beginLoad(silent = false) {
+		this.cancelActiveLoad();
+		const load = {
+			sequence: ++this.activeLoadSequence,
+			controller: new AbortController(),
+			silent
+		};
+		this.activeLoad = load;
+		return load;
+	}
+
+	cancelActiveLoad() {
+		if (this.activeLoad) {
+			this.activeLoad.controller.abort();
+			this.activeLoad = null;
+			this.activeLoadSequence += 1;
+		}
+	}
+
+	cancelSilentReload() {
+		if (this.activeLoad?.silent) {
+			this.cancelActiveLoad();
+		}
 	}
 
 	isActiveLoadSequence(loadSequence) {
-		return loadSequence === this.activeLoadSequence;
+		return !this.destroyed && loadSequence === this.activeLoadSequence;
+	}
+
+	finishLoad(load) {
+		if (this.activeLoad === load) {
+			this.activeLoad = null;
+		}
+	}
+
+	// Use the existing data error state for normal failures and authorization
+	// withdrawal. A transient background failure leaves the last data visible.
+	handleLoadError(error, load, mode, page) {
+		if (!this.isActiveLoadSequence(load.sequence)) {
+			return;
+		}
+		const status = error?.status;
+		const denied = status === 401 || status === 403;
+		const errorMessage = denied ? this.getString('autoRefreshDenied') : (error instanceof Error ? error.message : String(error));
+		if (denied) {
+			closeGridDropdowns(this);
+		}
+		if (!load.silent || denied) {
+			this.store.setState({
+				data: {
+					...(denied ? { rows: [], total: 0, lastLoadedPage: 0 } : {}),
+					loading: false,
+					loadingMore: false,
+					error: errorMessage
+				}
+			});
+		}
+		this.events.emit('data:error', {
+			grid: this, error: errorMessage, status, mode, page, silent: load.silent
+		});
 	}
 
 	resolveLoadedColumns(result) {
@@ -482,7 +552,7 @@ export class ModularGrid {
 	}
 
 	async init() {
-		if (this.initialized) {
+		if (this.initialized || this.destroyed) {
 			return this;
 		}
 
@@ -491,6 +561,10 @@ export class ModularGrid {
 		this.viewContainer = this.layoutRefs.viewContainer;
 
 		await this.pluginManager.installAll(this.options.plugins || []);
+		if (this.destroyed) {
+			this.pluginManager.destroyAll();
+			return this;
+		}
 
 		this.unsubscribeState = this.store.subscribe(({ current, previous }) => {
 			this.events.emit('state:changed', {
@@ -505,6 +579,9 @@ export class ModularGrid {
 
 		this.render();
 		await this.reload();
+		if (this.destroyed) {
+			return this;
+		}
 
 		this.initialStateSnapshot = this.store.getState();
 		this.initialized = true;
@@ -517,96 +594,83 @@ export class ModularGrid {
 	}
 
 	async reload(options = {}) {
+		if (this.destroyed) {
+			return this;
+		}
 		const loadMode = options?.mode === 'append' ? 'append' : 'replace';
-
 		if (loadMode === 'append') {
 			return this.loadMore(options);
 		}
 
+		const silent = options.silent === true;
+		// Background updates never supersede a foreground load or its debounce.
+		if (silent && (this.activeLoad || this.serverReloadTimer)) {
+			return this;
+		}
 		this.clearPendingServerReload();
-
 		const requestedPage = Math.max(1, Number(options.page) || Number(this.store.peek().query.page) || 1);
-		const loadSequence = this.nextLoadSequence();
+		const load = this.beginLoad(silent);
 
-		this.store.setState({
-			data: {
-				loading: true,
-				loadingMore: false,
-				error: null
-			}
-		});
-
+		if (!silent) {
+			this.store.setState({ data: { loading: true, loadingMore: false, error: null } });
+		}
 		this.events.emit('data:loading', {
-			grid: this,
-			mode: 'replace',
-			page: requestedPage
+			grid: this, mode: 'replace', page: requestedPage, silent
 		});
 
 		try {
 			const result = await this.dataController.load({
 				...options,
 				mode: 'replace',
-				page: requestedPage
+				page: requestedPage,
+				signal: load.controller.signal
 			});
-
-			if (!this.isActiveLoadSequence(loadSequence)) {
+			if (!this.isActiveLoadSequence(load.sequence)) {
+				return this;
+			}
+			if (silent && options.canApply && !options.canApply()) {
 				return this;
 			}
 
+			const state = this.store.peek();
 			const columns = this.resolveLoadedColumns(result);
-
-			this.store.setState({
-				columns,
-				data: {
-					rows: result.rows,
-					total: result.total,
-					loading: false,
-					loadingMore: false,
-					error: null,
-					lastLoadedPage: requestedPage
+			const unchanged = silent && !state.data.error && !state.data.loading && !state.data.loadingMore
+				&& state.data.total === result.total && state.data.lastLoadedPage === requestedPage
+				&& areWatchedValuesEqual(state.data.rows, result.rows)
+				&& areWatchedValuesEqual(state.columns, columns);
+			if (!unchanged) {
+				this.reconcilingRows = silent;
+				try {
+					this.store.setState({
+						columns,
+						data: {
+							rows: result.rows, total: result.total, loading: false,
+							loadingMore: false, error: null, lastLoadedPage: requestedPage
+						}
+					});
+				} finally {
+					this.reconcilingRows = false;
 				}
-			});
-
+			}
 			this.events.emit('data:loaded', {
-				grid: this,
-				result,
-				mode: 'replace',
-				page: requestedPage
+				grid: this, result, mode: 'replace', page: requestedPage, silent, unchanged
 			});
 		} catch (error) {
-			if (!this.isActiveLoadSequence(loadSequence)) {
-				return this;
-			}
-
-			const errorMessage = error instanceof Error ? error.message : String(error);
-
-			this.store.setState({
-				data: {
-					loading: false,
-					loadingMore: false,
-					error: errorMessage
-				}
-			});
-
-			this.events.emit('data:error', {
-				grid: this,
-				error: errorMessage,
-				mode: 'replace',
-				page: requestedPage
-			});
+			this.handleLoadError(error, load, 'replace', requestedPage);
+		} finally {
+			this.finishLoad(load);
 		}
-
 		return this;
 	}
 
 	async loadMore(options = {}) {
-		if (!this.isServerMode()) {
+		if (this.destroyed || !this.isServerMode()) {
 			return this;
 		}
 
 		const state = this.store.peek();
 
-		if (state.data.loading || state.data.loadingMore) {
+		if (this.activeLoad || state.data.loading || state.data.loadingMore) {
 			return this;
 		}
 
@@ -624,7 +688,7 @@ export class ModularGrid {
 		const pageSize = Math.max(1, Number(options.pageSize) || Number(state.query.pageSize) || 1);
 		const lastLoadedPage = Math.max(0, Number(state.data.lastLoadedPage) || 0);
 		const nextPage = Math.max(1, Number(options.page) || (lastLoadedPage > 0 ? lastLoadedPage + 1 : 1));
-		const loadSequence = this.nextLoadSequence();
+		const load = this.beginLoad();
 
 		this.store.setState({
 			data: {
@@ -644,10 +708,11 @@ export class ModularGrid {
 				...options,
 				mode: 'append',
 				page: nextPage,
-				pageSize
+				pageSize,
+				signal: load.controller.signal
 			});
 
-			if (!this.isActiveLoadSequence(loadSequence)) {
+			if (!this.isActiveLoadSequence(load.sequence)) {
 				return this;
 			}
 
@@ -684,33 +749,19 @@ export class ModularGrid {
 				totalLoaded: combinedRows.length
 			});
 		} catch (error) {
-			if (!this.isActiveLoadSequence(loadSequence)) {
-				return this;
-			}
-
-			const errorMessage = error instanceof Error ? error.message : String(error);
-
-			this.store.setState({
-				data: {
-					loading: false,
-					loadingMore: false,
-					error: errorMessage
-				}
-			});
-
-			this.events.emit('data:error', {
-				grid: this,
-				error: errorMessage,
-				mode: 'append',
-				page: nextPage
-			});
+			this.handleLoadError(error, load, 'append', nextPage);
+		} finally {
+			this.finishLoad(load);
 		}
 
 		return this;
 	}
 
 	destroy() {
+		this.destroyed = true;
 		this.clearPendingServerReload();
+		this.cancelActiveLoad();
+		closeGridDropdowns(this);
 
 		if (this.unsubscribeState) {
 			this.unsubscribeState();
@@ -771,7 +822,7 @@ export class ModularGrid {
 			};
 		}
 
-		let rows = state.data.rows.slice();
+		let rows = this.pluginManager.filterRows(state.data.rows.slice());
 
 		if (searchTerm) {
 			rows = rows.filter((row) => {
@@ -848,7 +899,8 @@ export class ModularGrid {
 			loadingMore: state.data.loadingMore === true,
 			loadedRowCount: Array.isArray(state.data.rows) ? state.data.rows.length : 0,
 			lastLoadedPage: Math.max(0, Number(state.data.lastLoadedPage) || 0),
-			error: state.data.error
+			error: state.data.error,
+			reconcileRows: this.reconcilingRows
 		};
 	}
 

@@ -1,4 +1,6 @@
 import {
+	ActionStatusPlugin,
+	AutoRefreshPlugin,
 	BulkActionsPlugin,
 	CardViewPlugin,
 	ColumnVisibilityPlugin,
@@ -18,10 +20,17 @@ import {
 	RowDetailPlugin,
 	SearchPlugin,
 	SelectionPlugin,
+	SessionStoragePlugin,
 	SplitDetailViewPlugin,
 	SummaryPlugin,
 	ViewSwitcherPlugin,
-	createClassicLayout
+	createClassicLayout,
+	createCellLabel,
+	createCellPill,
+	createCellPills,
+	createStatusPill,
+	createCellStepper,
+	createCellSwitch
 } from '../../src/index.js';
 
 const logElement = document.querySelector('#log');
@@ -48,7 +57,7 @@ function assert(condition, message) {
 function assertTableBordersWithHostStyles(container, context) {
 	const gridStyles = document.querySelector('link[rel="stylesheet"]');
 	const hostStyles = document.createElement('style');
-	hostStyles.textContent = 'table { border-collapse: collapse; } table, th, td { border: 1px solid black; } td, th { padding: .1em .5em; text-align: left; } th { background: #eee; }';
+	hostStyles.textContent = 'table { border-collapse: collapse; } table, th, td { border: 1px solid black; } td, th { padding: .1em .5em; text-align: left; } th { background: #eee; } thead, tbody, tfoot, tr { border: 2px solid black; }';
 	const plainTable = document.createElement('table');
 	plainTable.innerHTML = '<thead><tr><th></th></tr></thead><tbody><tr><td></td></tr></tbody>';
 	document.body.appendChild(plainTable);
@@ -56,6 +65,7 @@ function assertTableBordersWithHostStyles(container, context) {
 	try {
 		const table = container.querySelector('.mg-table');
 		const cells = Array.from(table.querySelectorAll('th, td'));
+		const sectionsAndRows = Array.from(table.querySelectorAll(':scope > :is(thead, tbody, tfoot), :scope > :is(thead, tbody, tfoot) > tr'));
 
 		for (const hostFirst of [true, false]) {
 			if (hostFirst) {
@@ -71,9 +81,13 @@ function assertTableBordersWithHostStyles(container, context) {
 				['Top', 'Right', 'Bottom', 'Left'].every((side) => tableStyle[`border${side}Width`] === '0px'),
 				`${context}: grid table has no outer border (${order})`
 			);
+			assert(sectionsAndRows.length > 0 && sectionsAndRows.every((element) => {
+				const style = getComputedStyle(element);
+				return ['Top', 'Right', 'Bottom', 'Left'].every((side) => style[`border${side}Width`] === '0px');
+			}), `${context}: row groups and rows do not add a second border (${order})`);
 			assert(cells.length > 0 && cells.every((cell) => {
 				const style = getComputedStyle(cell);
-				const bottomColor = cell.tagName === 'TH' ? 'rgb(207, 207, 207)' : 'rgb(226, 226, 226)';
+				const bottomColor = 'rgb(226, 226, 226)';
 
 				return ['Top', 'Right', 'Left'].every((side) => style[`border${side}Width`] === '0px')
 					&& style.borderBottomWidth === '1px'
@@ -86,6 +100,9 @@ function assertTableBordersWithHostStyles(container, context) {
 				return ['Top', 'Right', 'Bottom', 'Left'].every((side) => style[`border${side}Width`] === '1px'
 					&& style[`border${side}Color`] === 'rgb(0, 0, 0)');
 			}), `${context}: ordinary table keeps the host borders (${order})`);
+			assert(Array.from(plainTable.querySelectorAll('thead, tbody, tr')).every((element) => {
+				return getComputedStyle(element).borderTopWidth === '2px';
+			}), `${context}: ordinary table keeps the host row-group borders (${order})`);
 		}
 	}
 	finally {
@@ -495,7 +512,442 @@ const data = [
 	}
 ];
 
+async function assertInlineCellControls() {
+	const root = document.createElement('div');
+	document.body.appendChild(root);
+	let changes = [];
+	let complete;
+	let wait = new Promise(resolve => { complete = resolve; });
+	const request = async value => { changes.push(value); await wait; };
+	try {
+		const stepper = createCellStepper(4, {
+			min: 1, max: 10, label: 'Priority', decrementLabel: 'Decrease', incrementLabel: 'Increase', onChange: request
+		});
+		root.appendChild(stepper);
+		const [minus, plus] = stepper.querySelectorAll('button');
+		plus.click();
+		minus.click();
+		assert(changes.length === 1 && changes[0] === 5 && stepper.getAttribute('aria-busy') === 'true', 'Inline stepper requests one bounded change while pending');
+		assert(stepper.querySelector('.mg-cell-stepper-value').textContent === '4', 'Inline stepper retains confirmed value');
+		complete();
+		await wait;
+		await Promise.resolve();
+		assert(!stepper.hasAttribute('aria-busy'), 'Inline stepper releases pending state');
+		const atMin = createCellStepper(1, { min: 1, max: 10, label: 'Priority', decrementLabel: 'Decrease', incrementLabel: 'Increase', onChange: request });
+		const atMax = createCellStepper(10, { min: 1, max: 10, label: 'Priority', decrementLabel: 'Decrease', incrementLabel: 'Increase', onChange: request });
+		assert(atMin.querySelector('button').disabled && atMax.querySelector('button:last-child').disabled, 'Inline stepper enforces both bounds');
+		wait = new Promise(resolve => { complete = resolve; });
+		const control = createCellSwitch(true, { label: 'Active', onChange: request });
+		root.appendChild(control);
+		const input = control.querySelector('input');
+		const slider = control.querySelector('.mg-cell-switch-slider');
+		const off = createCellSwitch(false, { label: 'Inactive', onChange: request });
+		root.appendChild(off);
+		assert(getComputedStyle(slider).backgroundColor === 'rgb(22, 115, 71)' && getComputedStyle(off.querySelector('.mg-cell-switch-slider')).backgroundColor === 'rgb(148, 148, 155)', 'Inline switch distinguishes green on and grey off');
+		input.click();
+		assert(getComputedStyle(slider).backgroundColor === 'rgb(212, 212, 216)', 'Pending switch uses lighter grey');
+		input.click();
+		assert(input.checked && input.getAttribute('role') === 'switch' && input.getAttribute('aria-label') === 'Active' && changes.length === 2 && changes[1] === false, 'Inline switch requests one change and retains the confirmed boolean');
+		complete();
+		await wait;
+		await Promise.resolve();
+		assert(!control.hasAttribute('aria-busy'), 'Inline switch releases pending state');
+	} finally {
+		root.remove();
+	}
+}
+
+async function assertLocalFilterRows() {
+	for (const [plugin, optionKey] of [[FiltersPlugin, 'filters'], [CompactFiltersPlugin, 'compactFilters']]) {
+		const root = document.createElement('div');
+		document.body.appendChild(root);
+		const grid = new ModularGrid(root, {
+			data: [
+				{ name: 'Alpha', state: '1', groups: ['writers'] },
+				{ name: 'Beta', state: '0', groups: ['readers'] },
+				{ name: 'Gamma', state: '0', groups: ['writers'] }
+			],
+			features: { paging: false },
+			columns: [{ key: 'name', label: 'Name' }],
+			layout: { type: 'stack', children: [{ type: 'zone', key: 'toolbar' }, { type: 'zone', key: 'filters' }, { type: 'view', key: 'main' }] },
+			plugins: [SearchPlugin, plugin, ResetPlugin],
+			pluginOptions: { search: { zone: 'toolbar' }, reset: { zone: 'toolbar', sections: ['query', 'filters'] }, [optionKey]: { zone: 'filters', debounceMs: 30, fields: [
+				{ key: 'state', label: 'State', type: 'select', match: 'equals', options: [{ value: '', label: 'All' }, { value: '0', label: 'Inactive' }] },
+				{ key: 'groups', label: 'Group', type: 'select', match: 'includes', options: [{ value: '', label: 'All' }, { value: 'writers', label: 'Writers' }] },
+				{ key: 'name', label: 'Name', type: 'text', match: 'contains' }
+			] } }
+		});
+		try {
+			await grid.init();
+			const names = () => Array.from(root.querySelectorAll('tbody .mg-row')).map(row => row.textContent).join(',');
+			assert(names() === 'Alpha,Beta,Gamma', `${optionKey}: initial local rows`);
+			const select = (key, value) => { const field = root.querySelector(`select[data-filter-key="${key}"]`); field.value = value; field.dispatchEvent(new Event('change', { bubbles: true })); };
+			select('state', '0'); await settleFrames(2);
+			assert(names() === 'Beta,Gamma', `${optionKey}: exact zero filter`);
+			select('groups', 'writers'); await settleFrames(2);
+			assert(names() === 'Gamma', `${optionKey}: membership filter combines with zero`);
+			select('groups', ''); await settleFrames(2);
+			select('state', ''); await settleFrames(2);
+			assert(names() === 'Alpha,Beta,Gamma', `${optionKey}: clearing local filters never retains obsolete rows`);
+			const field = root.querySelector('input[data-filter-key="name"]');
+			field.value = 'BETA'; field.dispatchEvent(new Event('input', { bubbles: true }));
+			await new Promise(resolve => setTimeout(resolve, 100));
+			await settleFrames(2);
+			assert(names() === 'Beta', `${optionKey}: case-insensitive text filter`);
+			const input = root.querySelector('input[data-filter-key="name"]');
+			input.value = 'gamma'; input.dispatchEvent(new Event('input', { bubbles: true }));
+			grid.execute('resetGridState');
+			await new Promise(resolve => setTimeout(resolve, 100));
+			await settleFrames(2);
+			assert(names() === 'Alpha,Beta,Gamma', `${optionKey}: reset cancels pending local filter`);
+		} finally {
+			grid.destroy();
+			root.remove();
+		}
+	}
+}
+
+async function assertAutoRefresh() {
+	const root = document.createElement('div');
+	document.body.appendChild(root);
+	let rows = Array.from({ length: 40 }, (_, index) => ({ id: 40 - index, name: 'Log ' + (40 - index) }));
+	let pending = null;
+	let calls = 0;
+	let hold = false;
+	const adapter = {
+		async load(request, grid, { signal }) {
+			calls += 1;
+			if (hold) return new Promise((resolve, reject) => { pending = { resolve, reject, signal }; });
+			return { rows, total: rows.length };
+		}
+	};
+	const grid = new ModularGrid(root, {
+		adapter, features: { paging: false },
+		columns: [{ key: 'name', label: 'Name' }],
+		layout: { type: 'stack', children: [{ type: 'zone', key: 'toolbar' }, { type: 'view', key: 'main', className: 'mg-admin-table-view' }, { type: 'zone', key: 'footerInfo' }] },
+		plugins: [AutoRefreshPlugin, SearchPlugin, HeaderMenuPlugin, InfoPlugin],
+		pluginOptions: { autoRefresh: { autoStart: false, interval: 1000 }, search: { zone: 'toolbar' }, info: { zone: 'footerInfo' } }
+	});
+	const wait = async predicate => {
+		for (let index = 0; index < 100; index += 1) {
+			if (predicate()) return;
+			await new Promise(resolve => setTimeout(resolve, 20));
+		}
+		throw new Error('Auto refresh wait timed out');
+	};
+	const reply = () => ({ rows, total: rows.length });
+	try {
+		await grid.init();
+		const scroll = root.querySelector('.mg-table-scroll');
+		const head = root.querySelector('thead');
+		const body = root.querySelector('tbody');
+		const first = body.querySelector('.mg-row');
+		await grid.reload({ silent: true });
+		assert(body === root.querySelector('tbody') && first === body.querySelector('.mg-row'), 'Auto refresh: identical snapshot does not render again');
+		scroll.scrollTop = 250;
+		await settleFrames(2);
+		const anchor = body.children[15];
+		const before = anchor.getBoundingClientRect().top - scroll.getBoundingClientRect().top;
+		rows = [{ id: 41, name: 'New entry' }, ...rows.slice(0, -1)];
+		rows[2] = { ...rows[2], name: 'Changed entry' };
+		const changed = body.children[1];
+		const dropped = body.lastElementChild;
+		await grid.reload({ silent: true });
+		assert(root.querySelector('thead') === head && body.firstElementChild.textContent.includes('New entry') && first === body.children[1], 'Auto refresh: prepend retains existing header and unchanged row');
+		assert(!changed.isConnected && !dropped.isConnected && body.children[2].textContent.includes('Changed entry'), 'Auto refresh: changed and removed rows alone are replaced or removed');
+		assert(Math.abs(anchor.getBoundingClientRect().top - scroll.getBoundingClientRect().top - before) < 2, 'Auto refresh: scroll anchor is retained');
+		scroll.scrollTop = 0;
+		rows = [{ id: 42, name: 'Newest entry' }, ...rows.slice(0, -1)];
+		await grid.reload({ silent: true });
+		assert(scroll.scrollTop === 0 && body.firstElementChild.textContent.includes('Newest entry'), 'Auto refresh: top follows newest entry');
+		hold = true;
+		grid.execute('setAutoRefresh', true);
+		await wait(() => pending !== null);
+		const started = calls;
+		assert(!grid.getState().data.loading && !root.querySelector('.mg-table-loading-overlay'), 'Auto refresh: pending request never enters grid loading state');
+		await new Promise(resolve => setTimeout(resolve, 1100));
+		assert(calls === started, 'Auto refresh: no overlapping timed requests');
+		const cancelled = pending;
+		pending = null;
+		grid.execute('setAutoRefresh', false);
+		assert(cancelled.signal.aborted, 'Auto refresh: pausing aborts the pending request');
+		cancelled.resolve({ rows: [{ id: 999, name: 'Obsolete response' }], total: 1 });
+		await settleFrames(2);
+		assert(!body.textContent.includes('Obsolete response') && calls === started, 'Auto refresh: obsolete paused response is ignored');
+		grid.execute('setAutoRefresh', true);
+		await wait(() => pending !== null);
+		const failed = pending;
+		pending = null;
+		failed.reject(new Error('Temporary failure'));
+		await wait(() => root.querySelector('.mg-auto-refresh-failed'));
+		assert(body.isConnected && body.children.length === 40, 'Auto refresh: transient error retains the last snapshot');
+		await wait(() => pending !== null);
+		const recovered = pending;
+		pending = null;
+		recovered.resolve(reply());
+		await wait(() => !root.querySelector('.mg-auto-refresh-failed'));
+		assert(body.isConnected && body.children.length === 40, 'Auto refresh: success clears the failure status without resetting unchanged rows');
+		await wait(() => pending !== null);
+		const forbidden = pending;
+		pending = null;
+		forbidden.reject(Object.assign(new Error('Denied'), { status: 403 }));
+		await wait(() => grid.getState().data.rows.length === 0);
+		assert(!root.querySelector('tbody .mg-row') && root.querySelector('.mg-auto-refresh-failed'), 'Auto refresh: authorization withdrawal clears the rows');
+		const deniedCalls = calls;
+		await new Promise(resolve => setTimeout(resolve, 1100));
+		assert(calls === deniedCalls, 'Auto refresh: authorization withdrawal stops polling');
+		grid.execute('setAutoRefresh', true);
+		await wait(() => pending !== null);
+		const closing = pending;
+		pending = null;
+		grid.destroy();
+		closing.resolve(reply());
+		await settleFrames(2);
+		assert(closing.signal.aborted && !root.querySelector('.mg-table'), 'Auto refresh: destroy cancels the request and discards its response');
+	} finally {
+		grid.destroy();
+		root.remove();
+	}
+}
+
+async function assertIconFiltersAndStableView() {
+	for (const [plugin, optionKey] of [[FiltersPlugin, 'filters'], [CompactFiltersPlugin, 'compactFilters']]) {
+		const root = document.createElement('div');
+		document.body.appendChild(root);
+		const grid = new ModularGrid(root, {
+			data: Array.from({ length: 100 }, (_, i) => ({ id: i + 1, name: 'Name ' + (i + 1), code: 'Code', state: '0' })),
+			features: { paging: false },
+			columns: [{ key: 'name', label: 'Name' }, { key: 'state', label: 'State' }],
+			layout: { type: 'stack', children: [{ type: 'zone', key: 'toolbar' }, { type: 'zone', key: 'filters' }, { type: 'view', key: 'main', className: 'mg-admin-table-view' }] },
+			plugins: [SearchPlugin, plugin, ResetPlugin],
+			pluginOptions: { search: { zone: 'toolbar' }, reset: { zone: 'toolbar' }, [optionKey]: { zone: 'filters', debounceMs: 80, fields: [
+				{ key: 'name', label: 'Name', type: 'text' },
+				{ key: 'code', label: 'Code', type: 'search' },
+				{ key: 'state', label: 'State', type: 'select', options: [{ value: '', label: 'All states' }, { value: '0', label: 'Inactive' }] }
+			] } }
+		});
+		try {
+			await grid.init();
+			const view = root.querySelector('.mg-admin-table-view');
+			const scroll = view.querySelector('.mg-table-scroll');
+			const maximum = window.innerWidth <= 900 ? 420 : 540;
+			assert(getComputedStyle(view).borderTopWidth === '0px' && scroll.getBoundingClientRect().height === maximum && scroll.scrollHeight > scroll.clientHeight, `${optionKey}: long table scrolls within the shared fixed height`);
+			const heading = scroll.querySelector('thead th');
+			assert(getComputedStyle(heading).boxShadow === 'none', `${optionKey}: unscrolled header has no shadow`);
+			scroll.scrollTop = 90;
+			await settleFrames(3);
+			assert(scroll.classList.contains('mg-table-scrolled') && getComputedStyle(heading).boxShadow !== 'none', `${optionKey}: scrolled header has a separator shadow`);
+			scroll.scrollTop = 0;
+			await settleFrames(3);
+			assert(!scroll.classList.contains('mg-table-scrolled') && getComputedStyle(heading).boxShadow === 'none', `${optionKey}: returning to top removes the shadow`);
+			const findInput = key => root.querySelector(`input[data-filter-key="${key}"]`);
+			const search = () => root.querySelector('input[data-mg-focus-key="search-input"]');
+			const clear = input => input.closest('.mg-clearable-text').querySelector('.mg-clear-text-button');
+			const input = (element, value) => { element.value = value; element.dispatchEvent(new Event('input', { bubbles: true })); };
+			assert([search(), findInput('name'), findInput('code'), root.querySelector('select[data-filter-key="state"]')].every(element => element.closest('.mg-icon-control')?.querySelector('svg.mg-control-leading-icon[aria-hidden="true"] path') && element.getAttribute('aria-label')), `${optionKey}: standard controls have a decorative Bootstrap icon and an accessible name`);
+			input(findInput('name'), 'Name 1');
+			clear(findInput('name')).click();
+			await new Promise(resolve => setTimeout(resolve, 120));
+			assert(grid.getState().filters.name === '' && findInput('name').value === '', `${optionKey}: individual clear cancels pending text filter debounce`);
+			grid.execute('setFilterValue', { key: 'state', value: '0' });
+			grid.execute('setFilterValue', { key: 'name', value: 'Name 100' });
+			clear(findInput('name')).click();
+			assert(grid.getState().filters.name === '' && grid.getState().filters.state === '0', `${optionKey}: text clear preserves other filter values`);
+			input(search(), 'Name 100');
+			await settleFrames(2);
+			assert(root.querySelector('.mg-table-scroll').getBoundingClientRect().height === maximum, `${optionKey}: short result retains the stable viewport height`);
+			clear(search()).click();
+			assert(grid.getState().query.search === '' && search().value === '' && grid.getState().filters.state === '0', `${optionKey}: search clear preserves field filters`);
+		} finally {
+			grid.destroy();
+			root.remove();
+		}
+	}
+}
+
+async function assertCompactFloatingMenus() {
+	const root = document.createElement('div');
+	root.style.setProperty('--mg-table-max-height', '104px');
+	root.style.setProperty('--mg-table-max-height-narrow', '104px');
+	document.body.prepend(root);
+	let invoked = false;
+	const grid = new ModularGrid(root, {
+		data: Array.from({ length: 12 }, (_, index) => ({ id: index + 1, name: 'Entry ' + index })),
+		features: { paging: false },
+		layout: { type: 'stack', children: [{ type: 'view', key: 'main', className: 'mg-admin-table-view' }] },
+		columns: [{ key: 'name', label: 'Name', headerMenu: { sortOptions: [{ key: 'name', label: 'Name' }] } }],
+		plugins: [HeaderMenuPlugin, RowActionsPlugin],
+		pluginOptions: {
+			headerMenu: { showSortActions: true, showClearSortAction: true, showHideColumnAction: true },
+			rowActions: { items: ['edit', 'copy', 'delete', 'run', 'open', 'reload', 'enable', 'disable'].map(key => ({ key, label: key, onClick() { invoked = true; } })) }
+		}
+	});
+	try {
+		await grid.init();
+		const scroll = root.querySelector('.mg-table-scroll');
+		const headerTrigger = root.querySelector('thead .mg-header-menu-trigger');
+		headerTrigger.click();
+		await settleFrames(3);
+		const header = document.querySelector('body > .mg-header-menu-dropdown.mg-dropdown-menu-floating');
+		assert(header && header.getBoundingClientRect().height > 104 && header.getBoundingClientRect().bottom <= window.innerHeight, 'Floating header menu is not bounded by the short table viewport');
+		const headerAction = header.querySelector('.mg-menu-action');
+		const actionHeight = headerAction.getBoundingClientRect().height;
+		headerTrigger.click();
+		await settleFrames(2);
+		const rowTrigger = root.querySelector('tbody .mg-row-actions-trigger');
+		rowTrigger.click();
+		await settleFrames(3);
+		const menu = document.querySelector('body > .mg-dropdown-menu.mg-dropdown-menu-floating');
+		const action = menu?.querySelector('.mg-menu-action');
+		assert(menu && menu.getBoundingClientRect().height > scroll.clientHeight && menu.getBoundingClientRect().bottom <= window.innerHeight, 'Floating row menu is not clipped to the table viewport');
+		assert(action && action.getBoundingClientRect().height === actionHeight && action.querySelector('svg[aria-hidden="true"] path'), 'Row and header menu actions have identical heights and decorative icons');
+		action.click();
+		assert(invoked, 'Floating row menu still invokes the configured action');
+	} finally {
+		grid.destroy();
+		root.remove();
+	}
+}
+
+async function assertInlineFilterCaptions() {
+	const root = document.createElement('div');
+	document.body.appendChild(root);
+	const grid = new ModularGrid(root, {
+		data: [{ date: '2026-01-01' }],
+		layout: { type: 'stack', children: [{ type: 'zone', key: 'toolbar' }, { type: 'view', key: 'main' }] },
+		plugins: [CompactFiltersPlugin],
+		pluginOptions: { compactFilters: { fields: [
+			{ key: 'date', label: 'From', type: 'date', visibility: 'always' },
+			{ key: 'datetime', label: 'Until', type: 'datetime', visibility: 'always' },
+			{ key: 'state', label: 'State', type: 'select', placeholder: 'All states', options: [{ value: '', label: '' }, { value: '0', label: 'Inactive' }], visibility: 'always' }
+		] } }
+	});
+	try {
+		await grid.init();
+		const date = root.querySelector('input[type="date"]');
+		const frame = date.closest('.mg-filter-captioned-input');
+		assert(frame && frame.querySelector('.mg-filter-caption').textContent === 'From' && date.getAttribute('aria-label') === 'From' && getComputedStyle(date).borderTopWidth === '0px', 'Native date filter has a caption and input in a single frame');
+		assert(root.querySelector('input[type="datetime-local"]').closest('.mg-filter-captioned-input').querySelector('.mg-filter-caption').textContent === 'Until', 'Native datetime has the same captioned frame');
+		date.value = '2026-03-15';
+		date.dispatchEvent(new Event('change', { bubbles: true }));
+		assert(grid.getState().filters.date === '2026-03-15', 'Captioned date filter preserves its native value');
+		const select = root.querySelector('select[data-filter-key="state"]');
+		assert(select.options[0].textContent === 'All states' && select.getAttribute('aria-label') === 'State', 'Select has a meaningful empty option and accessible name');
+		select.value = '0';
+		select.dispatchEvent(new Event('change', { bubbles: true }));
+		assert(grid.getState().filters.state === '0', 'Select preserves zero-valued options');
+	} finally {
+		grid.destroy();
+		root.remove();
+	}
+}
+
+async function assertStandardZones() {
+	const host = document.createElement('div');
+	const root = document.createElement('div');
+	const status = document.createElement('span');
+	const marker = document.createElement('span');
+	status.textContent = 'Action complete';
+	host.append(root, status, marker);
+	document.body.appendChild(host);
+	const grid = new ModularGrid(root, {
+		layout: {
+			type: 'stack',
+			children: [
+				{ type: 'zone', key: 'toolbar' },
+				{ type: 'zone', key: 'filters' },
+				{ type: 'view', key: 'main' },
+				{ type: 'zone', key: 'footerInfo' },
+				{ type: 'zone', key: 'empty' }
+			]
+		},
+		data: [{ name: 'One' }, { name: 'Two' }, { name: 'Three' }],
+		pageSize: 1,
+		plugins: [SearchPlugin, FiltersPlugin, InfoPlugin, ActionStatusPlugin, PagingPlugin],
+		pluginOptions: {
+			filters: { zone: 'filters', fields: [{ key: 'name', label: 'Name', type: 'text' }] },
+			actionStatus: { element: status },
+			paging: { zone: 'footerInfo', order: 30 }
+		}
+	});
+	try {
+		await grid.init();
+		const zone = key => root.querySelector(`[data-zone="${key}"]`);
+		const footer = zone('footerInfo');
+		assert(footer.children.length === 3 && footer.children[0].matches('.mg-info') && footer.children[1] === status && footer.children[2].matches('.mg-pager'), 'Info, action status and paging share one ordered footer');
+		assert(status.getAttribute('role') === 'status', 'Action status has a polite live region');
+		assert(getComputedStyle(zone('empty')).display === 'none', 'Empty layout zones remain hidden');
+		assert([...root.querySelectorAll('.mg-zone:not(:empty)')].every(element => {
+			const style = getComputedStyle(element);
+			return style.flexDirection === 'row' && style.alignItems === 'center' && style.gap === '8px' && ['Top', 'Right', 'Bottom', 'Left'].every(side => style[`padding${side}`] === '0px' && style[`border${side}Width`] === '0px');
+		}), 'All zones are horizontal and frameless without extra padding');
+		const rect = element => element.getBoundingClientRect();
+		assert(Math.abs(rect(zone('filters')).top - rect(zone('toolbar')).bottom - 8) < 0.1 && Math.abs(rect(root.querySelector('.mg-view')).top - rect(zone('filters')).bottom - 8) < 0.1 && Math.abs(rect(footer).top - rect(root.querySelector('.mg-view')).bottom - 8) < 0.1, 'Zone-to-zone and zone-to-view gaps are all eight pixels');
+		const hostStyle = document.createElement('style');
+		hostStyle.textContent = 'input[type="text"], select, button { margin: .2em 0; }';
+		document.head.appendChild(hostStyle);
+		try {
+			const controlBounds = zoneName => [...zone(zoneName).querySelectorAll('input, select, button')].map(rect);
+			const toolbar = controlBounds('toolbar');
+			const filters = controlBounds('filters');
+			assert(Math.abs(Math.min(...filters.map(r => r.top)) - Math.max(...toolbar.map(r => r.bottom)) - 8) < 0.1 && Math.abs(rect(root.querySelector('.mg-table')).top - Math.max(...filters.map(r => r.bottom)) - 8) < 0.1, 'Visible control-to-control and control-to-table gaps stay equal under host form margins');
+			assert(root.querySelector('.mg-label') === null && zone('filters').querySelector('input').placeholder === 'Name' && zone('filters').querySelector('input').getAttribute('aria-label') === 'Name', 'Text filter caption is inside the field and accessible');
+		} finally {
+			hostStyle.remove();
+		}
+		assert([...root.querySelectorAll('.mg-control-group')].every(element => getComputedStyle(element).flexDirection === 'row' && getComputedStyle(element).flexWrap === 'nowrap'), 'Labels stay next to their controls');
+		status.textContent = 'Updated';
+		await grid.execute('setPage', 2);
+		assert(footer.children[1] === status && status.textContent === 'Updated', 'Action output identity and content survive a paging render');
+		status.textContent = '';
+		assert(getComputedStyle(status).display === 'none', 'Empty action output takes no space');
+		status.textContent = 'Updated';
+	}
+	finally {
+		grid.destroy();
+	}
+	assert(status.parentNode === host && status.nextSibling === marker && !status.hasAttribute('role') && !status.classList.contains('mg-action-status'), 'Destroy restores the original action output and its attributes');
+	host.remove();
+}
+
+async function assertStoredColumnPreferences() {
+	const root = document.createElement('div');
+	document.body.appendChild(root);
+	let stored = { columns: [
+		{ key: 'second', width: 160, visible: false, pinned: null, label: 'Old label' },
+		{ key: 'first', width: 180, visible: true, pinned: 'left', headerMenu: { sortOptions: [{ key: 'unrelated' }] } }
+	] };
+	const adapter = { read: () => stored, write: (key, state) => { stored = state; }, remove: () => { stored = null; } };
+	const grid = new ModularGrid(root, {
+		data: [{ first: 'A', second: 'B' }],
+		columns: [
+			{ key: 'first', label: 'First', headerMenu: { sortOptions: [{ key: 'first', label: 'First' }] } },
+			{ key: 'second', label: 'Second' }
+		],
+		plugins: [HeaderMenuPlugin, SessionStoragePlugin],
+		pluginOptions: { sessionStorage: { adapter, key: 'smoke-column-preferences', sections: ['columns'] } }
+	});
+	try {
+		await grid.init();
+		const columns = grid.getState().columns;
+		assert(columns.map(column => column.key).join('|') === 'second|first' && columns[0].visible === false && columns[1].width === 180 && columns[1].pinned === 'left', 'Restore preserves stored column order, visibility, width and pinning');
+		assert(columns[0].label === 'Second' && columns[1].headerMenu.sortOptions[0].key === 'first', 'Restore cannot replace current column labels or sort configuration');
+		assert(stored.columns.every(column => Object.keys(column).every(key => ['key', 'visible', 'width', 'pinned'].includes(key))), 'Storage writes only user-editable column preferences');
+	} finally {
+		grid.destroy();
+		root.remove();
+	}
+}
+
 try {
+	await assertInlineCellControls();
+	await assertLocalFilterRows();
+	await assertAutoRefresh();
+	await assertStoredColumnPreferences();
+	await assertStandardZones();
+	await assertIconFiltersAndStableView();
+	await assertCompactFloatingMenus();
+	await assertInlineFilterCaptions();
 	const actionCalls = [];
 	const bulkActionCalls = [];
 	const exportEvents = [];
@@ -534,7 +986,7 @@ try {
 			ExportPlugin,
 			SummaryPlugin,
 			ColumnVisibilityPlugin,
-	CompactFiltersPlugin,
+			CompactFiltersPlugin,
 			ResetPlugin,
 			CardViewPlugin,
 			SplitDetailViewPlugin,
@@ -819,6 +1271,30 @@ try {
 	const amountReorderSurfaceInitial = amountHeaderCellInitial;
 	const personWidthBeforeResize = personHeaderCellInitial?.getBoundingClientRect().width || 0;
 
+	const layoutRoot = document.querySelector('#test-grid .mg-layout-root');
+	const visibleZones = Array.from(layoutRoot.querySelectorAll('.mg-zone')).filter((zone) => zone.getBoundingClientRect().height > 0);
+	assert(visibleZones.length > 0 && visibleZones.every((zone) => {
+		const style = getComputedStyle(zone);
+		return style.paddingLeft === '0px' && style.paddingRight === '0px'
+			&& style.paddingTop === '0px' && style.paddingBottom === '0px' && style.flexDirection === 'row' && style.alignItems === 'center'
+			&& ['Top', 'Right', 'Bottom', 'Left'].every((side) => style[`border${side}Width`] === '0px');
+	}), 'Grid zones are horizontal with no padding or frame');
+	assert(getComputedStyle(layoutRoot).rowGap === '8px', 'Grid stack retains an 8px gap between zones and view');
+	const emptyZone = document.createElement('div');
+	emptyZone.className = 'mg-zone smoke-empty-zone';
+	emptyZone.dataset.zone = 'smokeEmpty';
+	const zoneStyles = document.createElement('style');
+	zoneStyles.textContent = '.mg-layout-root .smoke-empty-zone { display: flex; }';
+	layoutRoot.appendChild(emptyZone);
+	document.head.appendChild(zoneStyles);
+	try {
+		assert(getComputedStyle(emptyZone).display === 'none', 'Empty zone remains hidden with consuming panel flex styling');
+	}
+	finally {
+		emptyZone.remove();
+		zoneStyles.remove();
+	}
+
 	assertBoxSizingIsolation(document.querySelector('#test-grid'));
 	assertTableBordersWithHostStyles(document.querySelector('#test-grid'), 'Initial table');
 	assert(!!tableScroll, 'Table view renders a horizontal scroll container');
@@ -1076,6 +1552,28 @@ try {
 		}),
 		'Header menu sort actions use the unified lightweight menu style'
 	);
+
+	const headerActionKeys = Array.from(personHeaderMenu.querySelectorAll('[data-mg-header-menu-action]'), button => button.dataset.mgHeaderMenuAction);
+	const clearSortIndex = headerActionKeys.indexOf('clear-sort');
+	assert(clearSortIndex === personSortActions.length, 'Clear sort immediately follows all data sort actions');
+	assert(headerActionKeys.slice(clearSortIndex + 1).every(key => !key.startsWith('sort-')), 'Column arrangement follows the entire data sort section');
+	assert(personHeaderMenu.querySelector('.mg-header-menu-title')?.textContent === 'Column menu', 'Header menu displays its title');
+	assert(personHeaderMenu.querySelector('[data-mg-menu-group="sort"] .mg-header-menu-section-title')?.textContent === 'Data sorting' && personHeaderMenu.querySelector('[data-mg-menu-group="arrangement"] .mg-header-menu-section-title')?.textContent === 'Column arrangement', 'Header menu has visible sorting and arrangement section headings');
+	assert([...personHeaderMenu.querySelectorAll('.mg-header-menu-action')].every(button => button.querySelector('svg.mg-icon[aria-hidden="true"] path') && getComputedStyle(button).marginTop === '0px' && button.getBoundingClientRect().height >= 24 && button.getBoundingClientRect().height <= 32), 'Standard header actions have Bootstrap icons and compact independent button geometry');
+	const menuTriggers = [personHeaderMenuTrigger, document.querySelector('#test-grid thead .mg-row-actions-trigger'), document.querySelector('#test-grid tbody .mg-row-actions-trigger')];
+	const menuStyleProperties = ['fontSize', 'fontWeight', 'color', 'lineHeight', 'width', 'height'];
+	assert(menuTriggers.every(trigger => menuStyleProperties.every(property => getComputedStyle(trigger)[property] === getComputedStyle(menuTriggers[0])[property])), 'Column header, visibility and row menus share the same icon style');
+	const standardView = document.querySelector('#test-grid .mg-view');
+	standardView.classList.add('mg-admin-table-view');
+	const adminScroll = standardView.querySelector('.mg-table-scroll');
+	assert(getComputedStyle(standardView).borderTopWidth === '0px' && Math.abs(adminScroll.getBoundingClientRect().height - (window.innerWidth <= 900 ? 420 : 540)) < 1, 'Standard admin view is borderless with a stable scroll height');
+	const label = createCellLabel('Example', { icon: 'robot' });
+	const enabledPill = createStatusPill('Aktiv', 'enabled');
+	const disabledPill = createStatusPill('Inaktiv', 'disabled');
+	assert(label.textContent === 'Example' && label.querySelector('svg.mg-icon[aria-hidden="true"] path'), 'Cell label has a decorative Bootstrap type icon and preserves the value');
+	assert(enabledPill.classList.contains('mg-pill-success') && disabledPill.classList.contains('mg-pill-neutral') && enabledPill.textContent === 'Aktiv', 'Status tone is based on the technical status, not the translated label');
+	assert(createCellPills('a,b,c', { limit: 2 }).textContent === 'ab+1' && createCellPill('<data>').textContent === '<data>', 'Shared pill renderers preserve data as text and support limited lists');
+	standardView.classList.remove('mg-admin-table-view');
 
 	const pinLeftAction = findActionByKey(personHeaderMenu, 'pin-left');
 	assert(!!pinLeftAction, 'Leftmost unpinned visible column exposes the pin-left action');

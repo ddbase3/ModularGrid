@@ -146,13 +146,18 @@ export class AjaxAdapter {
 		};
 	}
 
-	async load(request) {
+	async load(request, grid, { signal } = {}) {
 		const url = this.buildUrl(request);
 		const fetchOptions = this.buildFetchOptions(request);
+		if (signal) {
+			fetchOptions.signal = fetchOptions.signal ? AbortSignal.any([fetchOptions.signal, signal]) : signal;
+		}
 		const response = await fetch(url, fetchOptions);
 
 		if (!response.ok) {
-			throw new Error(`Ajax request failed with status ${response.status}.`);
+			const error = new Error(`Ajax request failed with status ${response.status}.`);
+			error.status = response.status;
+			throw error;
 		}
 
 		const payload = await response.json();

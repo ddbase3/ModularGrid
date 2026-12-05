@@ -123,7 +123,8 @@ export class GridPluginManager {
 
 			if (plugin.commands && typeof plugin.commands === 'object') {
 				Object.entries(plugin.commands).forEach(([commandName, handler]) => {
-					this.grid.commands.register(commandName, handler);
+					// Plugin commands use the installed context, including its runtime resources.
+					this.grid.commands.register(commandName, (_, payload) => handler(context, payload));
 				});
 			}
 
@@ -151,6 +152,12 @@ export class GridPluginManager {
 				columnContributions
 			});
 		}
+	}
+
+	filterRows(rows) {
+		return this.plugins.reduce((result, { plugin, context }) => {
+			return typeof plugin.filterRows === 'function' ? plugin.filterRows(context, result) : result;
+		}, rows);
 	}
 
 	getRenderColumns(baseColumns = []) {

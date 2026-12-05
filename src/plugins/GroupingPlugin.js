@@ -1,3 +1,4 @@
+import { createIconControl, addControlIcon } from '../utils/icons.js';
 import { attachFloatingDropdown } from '../utils/dropdown.js';
 
 function resolveOptions(context) {
@@ -182,12 +183,9 @@ function createSelectControl(context, options) {
 	const wrapper = document.createElement('div');
 	wrapper.className = 'mg-control-group mg-grouping-control';
 
-	const label = document.createElement('label');
-	label.className = 'mg-label';
-	label.textContent = options.label;
-
 	const select = document.createElement('select');
 	select.className = 'mg-select';
+	select.setAttribute('aria-label', options.label);
 	select.dataset.mgFocusKey = `grouping-${options.stateKey}`;
 
 	const emptyOption = document.createElement('option');
@@ -198,7 +196,7 @@ function createSelectControl(context, options) {
 	fields.forEach((field) => {
 		const option = document.createElement('option');
 		option.value = field.key;
-		option.textContent = field.label || field.key;
+		option.textContent = `${options.label}: ${field.label || field.key}`;
 
 		if (field.key === groupingState.key) {
 			option.selected = true;
@@ -211,8 +209,7 @@ function createSelectControl(context, options) {
 		context.execute('setGrouping', select.value);
 	});
 
-	wrapper.appendChild(label);
-	wrapper.appendChild(select);
+	wrapper.appendChild(createIconControl(select, 'diagram-3'));
 
 	return wrapper;
 }
@@ -257,6 +254,7 @@ function createDropdownControl(context, options) {
 	}
 
 	summaryLabel.textContent = dropdownOptions.summaryLabel || options.label;
+	addControlIcon(summary, 'diagram-3');
 	summary.appendChild(summaryLabel);
 
 	const summaryValue = document.createElement('span');

@@ -1,4 +1,5 @@
 import {
+	ActionStatusPlugin,
 	BulkActionsPlugin,
 	CardViewPlugin,
 	ColumnVisibilityPlugin,
@@ -62,20 +63,9 @@ const layout = {
 			className: 'workspace-main'
 		},
 		{
-			type: 'row',
-			className: 'workspace-bottom-row',
-			children: [
-				{
-					type: 'zone',
-					key: 'footerInfo',
-					className: 'workspace-zone'
-				},
-				{
-					type: 'zone',
-					key: 'footerPaging',
-					className: 'workspace-zone workspace-zone--inline'
-				}
-			]
+			type: 'zone',
+			key: 'footerInfo',
+			className: 'workspace-zone'
 		}
 	]
 };
@@ -98,6 +88,7 @@ const grid = new ModularGrid('#plugin-stack-grid', {
 		SearchPlugin,
 		PageSizePlugin,
 		InfoPlugin,
+		ActionStatusPlugin,
 		PagingPlugin,
 		SelectionPlugin,
 		BulkActionsPlugin,
@@ -112,6 +103,8 @@ const grid = new ModularGrid('#plugin-stack-grid', {
 		RowDetailPlugin
 	],
 	pluginOptions: {
+		actionStatus: { zone: 'footerInfo', order: 30, element: logElement },
+		paging: { zone: 'footerInfo', order: 40 },
 		search: {
 			zone: 'toolbar',
 			label: 'Search',

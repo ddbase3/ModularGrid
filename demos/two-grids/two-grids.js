@@ -27,7 +27,7 @@ const projects = [
 
 const layout = createClassicLayout({
 	top: ['toolbar'],
-	bottom: ['footerInfo', 'footerPaging']
+	bottom: ['footerInfo']
 });
 
 const sharedPlugins = [
@@ -38,6 +38,7 @@ const sharedPlugins = [
 ];
 
 const usersGrid = new ModularGrid('#users-grid', {
+	pluginOptions: { paging: { zone: 'footerInfo', order: 30 } },
 	layout,
 	data: users,
 	pageSize: 3,
@@ -51,6 +52,7 @@ const usersGrid = new ModularGrid('#users-grid', {
 });
 
 const projectsGrid = new ModularGrid('#projects-grid', {
+	pluginOptions: { paging: { zone: 'footerInfo', order: 30 } },
 	layout,
 	data: projects,
 	pageSize: 4,

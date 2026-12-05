@@ -15,10 +15,11 @@ const adapter = new HtmlTableAdapter('#source-table', {
 
 const layout = createClassicLayout({
 	top: ['toolbar', 'actions'],
-	bottom: ['footerInfo', 'footerPaging']
+	bottom: ['footerInfo']
 });
 
 const grid = new ModularGrid('#html-grid', {
+	pluginOptions: { paging: { zone: 'footerInfo', order: 30 } },
 	layout,
 	adapter,
 	pageSize: 4,

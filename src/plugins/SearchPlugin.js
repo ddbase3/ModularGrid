@@ -1,3 +1,6 @@
+import { createClearableTextControl } from '../utils/filterControls.js';
+import { createIconControl } from '../utils/icons.js';
+
 function resolveOptions(context) {
 	return {
 		zone: 'toolbar',
@@ -5,6 +8,7 @@ function resolveOptions(context) {
 		label: context.getString('search'),
 		placeholder: context.getString('searchPlaceholder'),
 		showClearButton: true,
+		icon: 'search',
 		...context.getPluginOptions('search')
 	};
 }
@@ -23,17 +27,14 @@ export const SearchPlugin = {
 					const wrapper = document.createElement('div');
 					wrapper.className = 'mg-control-group';
 
-					const label = document.createElement('label');
-					label.className = 'mg-label';
-					label.textContent = options.label;
-
 					const inputRow = document.createElement('div');
 					inputRow.className = 'mg-inline-buttons';
 
 					const input = document.createElement('input');
 					input.type = 'search';
 					input.className = 'mg-input';
-					input.placeholder = options.placeholder;
+					input.placeholder = options.placeholder || options.label || context.getString('search');
+					input.setAttribute('aria-label', options.label || context.getString('search'));
 					input.value = viewModel.search || '';
 					input.dataset.mgFocusKey = 'search-input';
 
@@ -41,22 +42,10 @@ export const SearchPlugin = {
 						context.execute('setSearch', input.value);
 					});
 
-					inputRow.appendChild(input);
+					inputRow.appendChild(options.showClearButton !== false
+						? createClearableTextControl(input, `${context.getString('clear')}: ${options.label}`, () => context.execute('clearSearch'), options.icon)
+						: createIconControl(input, options.icon));
 
-					if (options.showClearButton) {
-						const clearButton = document.createElement('button');
-						clearButton.type = 'button';
-						clearButton.className = 'mg-button';
-						clearButton.textContent = context.getString('clear');
-
-						clearButton.addEventListener('click', () => {
-							context.execute('clearSearch');
-						});
-
-						inputRow.appendChild(clearButton);
-					}
-
-					wrapper.appendChild(label);
 					wrapper.appendChild(inputRow);
 
 					return wrapper;

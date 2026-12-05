@@ -21,6 +21,8 @@ export { GroupingPlugin } from './plugins/GroupingPlugin.js';
 export { HeaderMenuPlugin } from './plugins/HeaderMenuPlugin.js';
 export { PageSizePlugin } from './plugins/PageSizePlugin.js';
 export { InfoPlugin } from './plugins/InfoPlugin.js';
+export { AutoRefreshPlugin } from './plugins/AutoRefreshPlugin.js';
+export { ActionStatusPlugin } from './plugins/ActionStatusPlugin.js';
 export { SummaryPlugin } from './plugins/SummaryPlugin.js';
 export { PagingPlugin } from './plugins/PagingPlugin.js';
 export { ResetPlugin } from './plugins/ResetPlugin.js';
@@ -37,3 +39,7 @@ export { ViewSwitcherPlugin } from './plugins/ViewSwitcherPlugin.js';
 export { ResponsiveViewPlugin } from './plugins/ResponsiveViewPlugin.js';
 export { InfiniteScrollPlugin } from './plugins/InfiniteScrollPlugin.js';
 
+
+export { createIcon, addControlIcon, createIconControl } from './utils/icons.js';
+
+export { createCellLabel, createCellPill, createCellPills, createStatusPill, createCellStepper, createCellSwitch } from './utils/cellPresentation.js';

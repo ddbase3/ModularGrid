@@ -1,3 +1,4 @@
+import { addControlIcon } from '../utils/icons.js';
 function resolveOptions(context) {
 	return {
 		zone: 'viewZone',
@@ -48,6 +49,7 @@ export const ViewSwitcherPlugin = {
 						button.type = 'button';
 						button.className = 'mg-button';
 						button.textContent = options.labels[view.name] || view.label || view.name;
+						addControlIcon(button, view.name === 'table' ? 'table' : 'grid-3x3-gap');
 
 						if (viewModel.viewMode === view.name) {
 							button.disabled = true;

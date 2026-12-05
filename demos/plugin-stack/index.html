@@ -30,37 +30,11 @@
 			max-width: 1320px;
 		}
 
-		.workspace-top-row,
-		.workspace-bottom-row {
+		.workspace-top-row {
 			display: grid;
 			gap: 8px;
-			align-items: end;
-		}
-
-		.workspace-top-row {
+			align-items: center;
 			grid-template-columns: minmax(260px, 1fr) auto auto auto;
-		}
-
-		.workspace-bottom-row {
-			grid-template-columns: 1fr auto;
-			align-items: center;
-		}
-
-		.workspace-zone {
-			min-width: 0;
-		}
-
-		.workspace-zone--inline {
-			display: flex;
-			flex-wrap: wrap;
-			gap: 6px;
-			align-items: center;
-			justify-content: flex-end;
-			min-width: 0;
-		}
-
-		.workspace-zone--inline > * {
-			width: auto;
 		}
 
 		.workspace-grid .mg-control-group {
@@ -73,21 +47,8 @@
 			min-height: 30px;
 		}
 
-		.demo-log {
-			margin-top: 16px;
-			padding-top: 8px;
-			border-top: 1px solid #e2e2e2;
-			font-size: 13px;
-			color: #555;
-		}
-
-		.demo-log strong {
-			color: #222;
-		}
-
 		@media (max-width: 980px) {
-			.workspace-top-row,
-			.workspace-bottom-row {
+			.workspace-top-row {
 				grid-template-columns: 1fr;
 			}
 
@@ -118,7 +79,7 @@
 
 		<div class="workspace-grid">
 			<div id="plugin-stack-grid"></div>
-			<div id="plugin-stack-log" class="demo-log"></div>
+			<div id="plugin-stack-log" class="mg-action-status"></div>
 		</div>
 	</div>
 

@@ -1,3 +1,16 @@
+// Only user-editable layout preferences may override current column definitions.
+function columnPreferences(column) {
+	const result = { key: column.key };
+
+	for (const key of ['visible', 'width', 'pinned']) {
+		if (Object.prototype.hasOwnProperty.call(column, key)) {
+			result[key] = column[key];
+		}
+	}
+
+	return result;
+}
+
 function mergeColumns(currentColumns, storedColumns) {
 	if (!Array.isArray(currentColumns) || !Array.isArray(storedColumns)) {
 		return currentColumns;
@@ -23,7 +36,7 @@ function mergeColumns(currentColumns, storedColumns) {
 
 		restoredColumns.push({
 			...currentColumn,
-			...storedColumn
+			...columnPreferences(storedColumn)
 		});
 
 		usedKeys.add(storedColumn.key);
@@ -48,7 +61,9 @@ function buildSerializableState(state, sections) {
 			return;
 		}
 
-		result[section] = state[section];
+		result[section] = section === 'columns' && Array.isArray(state.columns)
+			? state.columns.map(columnPreferences)
+			: state[section];
 	});
 
 	return result;

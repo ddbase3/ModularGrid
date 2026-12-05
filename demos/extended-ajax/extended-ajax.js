@@ -1,4 +1,5 @@
 import {
+	ActionStatusPlugin,
 	AjaxAdapter,
 	BulkActionsPlugin,
 	CardViewPlugin,
@@ -76,20 +77,9 @@ const layout = {
 			className: 'workspace-main'
 		},
 		{
-			type: 'row',
-			className: 'workspace-bottom-row',
-			children: [
-				{
-					type: 'zone',
-					key: 'statusZone',
-					className: 'workspace-panel workspace-panel--status'
-				},
-				{
-					type: 'zone',
-					key: 'footerPaging',
-					className: 'workspace-panel workspace-panel--paging'
-				}
-			]
+			type: 'zone',
+			key: 'statusZone',
+			className: 'workspace-panel workspace-panel--status'
 		}
 	]
 };
@@ -416,6 +406,7 @@ grid = new ModularGrid('#extended-ajax-grid', {
 		HeaderMenuPlugin,
 		PageSizePlugin,
 		InfoPlugin,
+		ActionStatusPlugin,
 		SummaryPlugin,
 		PagingPlugin,
 		SelectionPlugin,
@@ -432,6 +423,8 @@ grid = new ModularGrid('#extended-ajax-grid', {
 		RowDetailPlugin
 	],
 	pluginOptions: {
+		actionStatus: { zone: 'statusZone', order: 30, element: logElement },
+		paging: { zone: 'statusZone', order: 40 },
 		search: {
 			zone: 'topLine1',
 			order: 10,

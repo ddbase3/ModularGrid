@@ -223,7 +223,7 @@ That means:
 - no fixed three-column controls layout
 - no assumption that every grid needs the same control structure
 
-Controls are optional and layout-driven.
+Controls are optional and layout-driven. Default zones are frameless horizontal flex rows without padding; stack, row and zone gaps provide 8px of separation. A single footer zone combines InfoPlugin, ActionStatusPlugin and PagingPlugin as applicable. Labels and controls stay side by side; complete controls wrap only as space requires. Table separators use one uniform 1px cell bottom border, without additional section or row borders.
 
 The core now supports a dedicated `dataMode: 'server'` strategy for adapter-backed grids, while request shaping remains adapter-level and plugin state can participate through watched top-level state keys.
 

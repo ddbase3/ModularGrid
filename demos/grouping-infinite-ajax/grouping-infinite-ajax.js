@@ -1,4 +1,5 @@
 import {
+	ActionStatusPlugin,
 	AjaxAdapter,
 	BulkActionsPlugin,
 	ColumnVisibilityPlugin,
@@ -655,6 +656,7 @@ grid = new ModularGrid('#grouping-infinite-ajax-grid', {
 		GroupingPlugin,
 		HeaderMenuPlugin,
 		InfoPlugin,
+		ActionStatusPlugin,
 		SelectionPlugin,
 		RowActionsPlugin,
 		BulkActionsPlugin,
@@ -666,6 +668,7 @@ grid = new ModularGrid('#grouping-infinite-ajax-grid', {
 		InfiniteScrollPlugin
 	],
 	pluginOptions: {
+		actionStatus: { zone: 'statusZone', order: 30, element: logElement },
 		search: {
 			zone: 'topLine1',
 			order: 10,
@@ -1073,9 +1076,6 @@ grid.on('bulkAction:run', ({ selectedRowIds }) => {
 	setLog(`Bulk action on IDs: ${selectedRowIds.join(', ') || 'none'}`);
 });
 
-grid.on('data:appended', ({ appendedCount, totalLoaded }) => {
-	setLog(`Loaded ${appendedCount} more rows. ${totalLoaded} rows are currently loaded.`);
-});
 
 grid.on('grouping:changed', ({ fields }) => {
 	const normalizedFields = normalizeGroupFields(fields || []);
@@ -1101,6 +1101,5 @@ grid.on('detail:error', ({ rowId, error }) => {
 });
 
 await grid.init();
-setLog('Initial batch loaded. Start with the normal infinite table or toggle grouping from the toolbar.');
 
 window.groupingInfiniteAjaxGrid = grid;

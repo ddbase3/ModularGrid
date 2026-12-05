@@ -60,20 +60,9 @@ const layout = {
 			className: 'modern-table-shell'
 		},
 		{
-			type: 'row',
-			className: 'modern-bottom-row',
-			children: [
-				{
-					type: 'zone',
-					key: 'footerInfo',
-					className: 'modern-zone modern-panel'
-				},
-				{
-					type: 'zone',
-					key: 'footerPaging',
-					className: 'modern-zone modern-panel'
-				}
-			]
+			type: 'zone',
+			key: 'footerInfo',
+			className: 'modern-zone modern-panel'
 		}
 	]
 };
@@ -95,6 +84,7 @@ const grid = new ModularGrid('#modern-grid', {
 		SessionStoragePlugin
 	],
 	pluginOptions: {
+		paging: { zone: 'footerInfo', order: 40 },
 		search: {
 			zone: 'searchZone'
 		},

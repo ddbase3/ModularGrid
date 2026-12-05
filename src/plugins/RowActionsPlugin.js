@@ -1,3 +1,4 @@
+import { appendMenuActionContent } from '../utils/icons.js';
 import { attachFloatingDropdown, setFloatingDropdownOpenState } from '../utils/dropdown.js';
 import { hasPinnedDataColumns, normalizeColumnPinning } from '../utils/columnPinning.js';
 
@@ -119,11 +120,29 @@ function resolveItems(row, context, options) {
 		.filter(Boolean);
 }
 
+// Standard action keys are language-independent. Domain actions can configure icon or false.
+function resolveActionIcon(action) {
+	if (action.icon !== undefined) {
+		return action.icon;
+	}
+	const key = String(action.key || '');
+	const kind = key.startsWith('soft-delete') ? 'delete' : key.split('-')[0];
+	const icons = {
+		edit: 'pencil', delete: 'trash', copy: 'copy', duplicate: 'copy',
+		detail: 'eye', open: 'eye', view: 'eye', run: 'play', test: 'play',
+		refresh: 'arrow-clockwise', reload: 'arrow-clockwise', cancel: 'x-circle-fill',
+		settings: 'gear', default: 'check-circle-fill', enable: 'check-circle-fill',
+		disable: 'pause-circle-fill', lock: 'lock', unlock: 'unlock',
+		sync: 'arrow-repeat', export: 'download', unpin: 'pin-angle'
+	};
+	return Object.hasOwn(icons, kind) ? icons[kind] : false;
+}
+
 function createMenuButton(action, row, context, details) {
 	const button = document.createElement('button');
 	button.type = 'button';
 	button.className = 'mg-menu-action mg-row-action-button';
-	button.textContent = action.label;
+	appendMenuActionContent(button, action.label, resolveActionIcon(action));
 	button.disabled = action.disabled === true;
 
 	button.addEventListener('click', (event) => {
@@ -171,7 +190,7 @@ function createMenu(row, context, options) {
 	details.className = `mg-dropdown mg-row-actions ${options.menuClassName || ''}`.trim();
 
 	const summary = document.createElement('summary');
-	summary.className = 'mg-button mg-dropdown-summary mg-row-actions-trigger';
+	summary.className = 'mg-dropdown-summary mg-row-actions-trigger';
 	summary.textContent = options.buttonLabel;
 
 	const menu = document.createElement('div');
@@ -313,7 +332,7 @@ function renderHeaderMenuItem(context, item, details, stateKey) {
 	const button = document.createElement('button');
 	button.type = 'button';
 	button.className = 'mg-menu-action mg-header-menu-action';
-	button.textContent = item.label || item.key || context.getString('action');
+	appendMenuActionContent(button, item.label || item.key || context.getString('action'), resolveActionIcon(item));
 	button.dataset.mgRowActionsHeaderAction = item.key || 'action';
 	button.disabled = item.disabled === true;
 
@@ -375,7 +394,7 @@ function createHeaderMenu(context, options) {
 	details.className = 'mg-dropdown mg-row-actions';
 
 	const summary = document.createElement('summary');
-	summary.className = 'mg-button mg-dropdown-summary mg-row-actions-trigger';
+	summary.className = 'mg-dropdown-summary mg-row-actions-trigger';
 	summary.textContent = headerMenu.buttonLabel || options.buttonLabel;
 
 	const menu = document.createElement('div');

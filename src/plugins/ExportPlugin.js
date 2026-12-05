@@ -1,3 +1,4 @@
+import { addControlIcon } from '../utils/icons.js';
 import { attachFloatingDropdown } from '../utils/dropdown.js';
 
 function resolveOptions(context) {
@@ -146,6 +147,7 @@ function createExportControl(context, options) {
 	const summary = document.createElement('summary');
 	summary.className = 'mg-button mg-dropdown-summary mg-export-button';
 	summary.textContent = options.buttonLabel || context.getString('export');
+	addControlIcon(summary, 'download');
 	details.appendChild(summary);
 
 	const menu = document.createElement('div');

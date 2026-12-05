@@ -58,20 +58,9 @@ const layout = {
 			className: 'workspace-main'
 		},
 		{
-			type: 'row',
-			className: 'workspace-bottom-row',
-			children: [
-				{
-					type: 'zone',
-					key: 'footerInfo',
-					className: 'workspace-zone'
-				},
-				{
-					type: 'zone',
-					key: 'footerPaging',
-					className: 'workspace-zone workspace-zone--inline'
-				}
-			]
+			type: 'zone',
+			key: 'footerInfo',
+			className: 'workspace-zone'
 		}
 	]
 };
@@ -138,6 +127,7 @@ const grid = new ModularGrid('#card-view-grid', {
 		ResponsiveViewPlugin
 	],
 	pluginOptions: {
+		paging: { zone: 'footerInfo', order: 40 },
 		search: {
 			zone: 'searchZone'
 		},

@@ -1,4 +1,6 @@
+import { addControlIcon, createIconControl, createIcon } from '../utils/icons.js';
 import { appendContent } from '../utils/dom.js';
+import { applyLocalFilters, appendFilterOptions, applyFilterControlMetadata, createClearableTextControl, getFilterIcon, getFilterLabel } from '../utils/filterControls.js';
 import { attachFloatingDropdown, setFloatingDropdownOpenState } from '../utils/dropdown.js';
 
 function resolveOptions(context) {
@@ -367,20 +369,15 @@ function createFieldGroup(field) {
 	wrapper.className = 'mg-control-group mg-filter-group mg-compact-filter-group';
 	wrapper.dataset.filterKey = field.key;
 
-	const label = document.createElement('label');
-	label.className = 'mg-label';
-	label.textContent = field.label || field.key;
-
-	wrapper.appendChild(label);
+	// Compound controls without a single input keep their group caption.
+	if (typeof field.renderControl !== 'function' && ['daterange', 'datetimerange', 'range', 'slider', 'radio'].includes(field.type)) {
+		const label = document.createElement('span');
+		label.className = 'mg-label';
+		label.textContent = getFilterLabel(field);
+		wrapper.appendChild(label);
+	}
 
 	return wrapper;
-}
-
-function applyControlMetadata(control, options, field) {
-	control.name = field.name || field.key;
-	control.dataset.key = field.key;
-	control.dataset.filterKey = field.key;
-	control.dataset.mgFocusKey = `filter-${options.stateKey}-${field.key}`;
 }
 
 function getOptionValue(option) {
@@ -391,7 +388,7 @@ function getOptionLabel(option) {
 	return option && typeof option === 'object' ? option.label : option;
 }
 
-function getMultiselectSummary(field, selectedValues) {
+function getMultiselectSummary(context, field, selectedValues) {
 	const selectedSet = new Set(selectedValues.map((value) => String(value)));
 	const selectedOptions = (field.options || []).filter((option) => selectedSet.has(String(getOptionValue(option) ?? '')));
 
@@ -403,7 +400,7 @@ function getMultiselectSummary(field, selectedValues) {
 		return getOptionLabel(selectedOptions[0]) ?? String(getOptionValue(selectedOptions[0]) ?? '');
 	}
 
-	return field.selectedLabel || `${selectedOptions.length} selected`;
+	return field.selectedLabel || `${getFilterLabel(field)}: ${selectedOptions.length} ${context.getString('selected')}`;
 }
 
 function renderMultiselectControl(context, options, field, value) {
@@ -414,7 +411,9 @@ function renderMultiselectControl(context, options, field, value) {
 
 	const summary = document.createElement('summary');
 	summary.className = 'mg-button mg-dropdown-summary mg-compact-multiselect-summary';
-	summary.textContent = getMultiselectSummary(field, selectedValues);
+	summary.textContent = getMultiselectSummary(context, field, selectedValues);
+	summary.setAttribute('aria-label', `${getFilterLabel(field)}: ${summary.textContent}`);
+	addControlIcon(summary, getFilterIcon(field, 'funnel'));
 	summary.dataset.mgFocusKey = `filter-${options.stateKey}-${field.key}`;
 
 	const menu = document.createElement('div');
@@ -482,22 +481,9 @@ function renderMultiselectControl(context, options, field, value) {
 function renderSelectControl(context, options, field, value) {
 	const select = document.createElement('select');
 	select.className = 'mg-select mg-compact-filter-control';
-	applyControlMetadata(select, options, field);
+	applyFilterControlMetadata(select, options, field);
 
-	(field.options || []).forEach((entry) => {
-		const option = document.createElement('option');
-		const optionValue = entry && typeof entry === 'object' ? entry.value : entry;
-		const optionLabel = entry && typeof entry === 'object' ? entry.label : entry;
-
-		option.value = optionValue ?? '';
-		option.textContent = optionLabel ?? option.value;
-
-		if (String(option.value) === String(value ?? '')) {
-			option.selected = true;
-		}
-
-		select.appendChild(option);
-	});
+	appendFilterOptions(select, field, value);
 
 	appendFieldDimensions(select, field);
 
@@ -505,31 +491,36 @@ function renderSelectControl(context, options, field, value) {
 		scheduleFieldUpdate(context, options, field, select.value);
 	});
 
-	return select;
+	return createIconControl(select, getFilterIcon(field, 'funnel'));
 }
 
 function renderTextControl(context, options, field, value) {
 	const input = document.createElement('input');
 	input.type = field.type === 'search' ? 'search' : 'text';
 	input.className = 'mg-input mg-compact-filter-control';
-	input.placeholder = field.placeholder || '';
+	input.placeholder = field.placeholder || getFilterLabel(field);
 	input.value = value ?? '';
-	applyControlMetadata(input, options, field);
+	applyFilterControlMetadata(input, options, field);
 	appendFieldDimensions(input, field);
 
 	input.addEventListener('input', () => {
 		scheduleFieldUpdate(context, options, field, input.value);
 	});
 
-	return input;
+	return createClearableTextControl(input, `${context.getString('clear')}: ${getFilterLabel(field)}`, () => {
+		context.execute('setFilterValue', { key: field.key, value: getEmptyValue(field) });
+	}, getFilterIcon(field, 'search'));
 }
 
 function renderNumberControl(context, options, field, value) {
 	const input = document.createElement('input');
 	input.type = field.type === 'range' ? 'range' : 'number';
 	input.className = 'mg-input mg-compact-filter-control';
+	if (field.type !== 'range') {
+		input.placeholder = field.placeholder || getFilterLabel(field);
+	}
 	input.value = value ?? '';
-	applyControlMetadata(input, options, field);
+	applyFilterControlMetadata(input, options, field);
 	appendFieldDimensions(input, field);
 
 	['min', 'max', 'step'].forEach((attribute) => {
@@ -542,7 +533,7 @@ function renderNumberControl(context, options, field, value) {
 		scheduleFieldUpdate(context, options, field, input.value);
 	});
 
-	return input;
+	return field.type === 'range' ? input : createIconControl(input, getFilterIcon(field, '123'));
 }
 
 
@@ -564,7 +555,7 @@ function renderSliderControl(context, options, field, value) {
 	input.step = Number.isFinite(stepValue) && stepValue > 0 ? String(stepValue) : '1';
 	input.value = hasValue ? String(numberValue) : input.min;
 	output.className = 'mg-compact-slider-value';
-	applyControlMetadata(input, options, field);
+	applyFilterControlMetadata(input, options, field);
 
 	if (field.width) {
 		input.style.width = `${field.width}px`;
@@ -612,7 +603,7 @@ function renderDateControl(context, options, field, value) {
 	input.type = field.type === 'datetime' ? 'datetime-local' : 'date';
 	input.className = 'mg-input mg-compact-filter-control';
 	input.value = value ?? '';
-	applyControlMetadata(input, options, field);
+	applyFilterControlMetadata(input, options, field);
 	appendFieldDimensions(input, field);
 
 	input.addEventListener('change', () => {
@@ -629,7 +620,7 @@ function renderCheckboxControl(context, options, field, value) {
 	const input = document.createElement('input');
 	input.type = 'checkbox';
 	input.checked = value === true;
-	applyControlMetadata(input, options, field);
+	applyFilterControlMetadata(input, options, field);
 
 	input.addEventListener('change', () => {
 		scheduleFieldUpdate(context, options, field, input.checked);
@@ -647,6 +638,8 @@ function renderCheckboxControl(context, options, field, value) {
 function renderRadioControl(context, options, field, value) {
 	const wrapper = document.createElement('div');
 	wrapper.className = 'mg-inline-buttons mg-compact-radio-group mg-compact-filter-control';
+	wrapper.setAttribute('role', 'group');
+	wrapper.setAttribute('aria-label', getFilterLabel(field));
 
 	(field.options || []).forEach((entry) => {
 		const optionValue = entry && typeof entry === 'object' ? entry.value : entry;
@@ -760,7 +753,28 @@ function renderField(context, options, field, value, viewModel) {
 	const wrapper = createFieldGroup(field);
 	const control = renderControl(context, options, field, value, viewModel);
 
-	appendContent(wrapper, control);
+	if (control instanceof HTMLInputElement && (['date', 'datetime'].includes(field.type) || typeof field.renderControl === 'function')) {
+		const frame = document.createElement('label');
+		frame.className = 'mg-filter-captioned-input';
+		const caption = document.createElement('span');
+		caption.className = 'mg-filter-caption';
+		caption.textContent = getFilterLabel(field);
+		control.setAttribute('aria-label', getFilterLabel(field));
+		const icon = getFilterIcon(field, ['date', 'datetime'].includes(field.type) ? 'calendar3' : 'funnel');
+		if (icon) {
+			frame.appendChild(createIcon(icon));
+		}
+		frame.append(caption, control);
+		wrapper.appendChild(frame);
+	} else {
+		if (typeof field.renderControl === 'function' && !wrapper.querySelector('.mg-label')) {
+			const caption = document.createElement('span');
+			caption.className = 'mg-label';
+			caption.textContent = getFilterLabel(field);
+			wrapper.appendChild(caption);
+		}
+		appendContent(wrapper, control);
+	}
 
 	if (isOptionalField(field)) {
 		const removeButton = document.createElement('button');
@@ -768,7 +782,7 @@ function renderField(context, options, field, value, viewModel) {
 		removeButton.className = 'mg-button mg-compact-filter-remove';
 		removeButton.title = options.removeLabel;
 		removeButton.setAttribute('aria-label', options.removeLabel);
-		removeButton.textContent = '×';
+		removeButton.appendChild(createIcon('x'));
 
 		removeButton.addEventListener('click', (event) => {
 			event.preventDefault();
@@ -821,12 +835,9 @@ function renderPicker(context, options, fields, visibleKeys) {
 	const wrapper = document.createElement('label');
 	wrapper.className = 'mg-control-group mg-compact-filter-picker';
 
-	const label = document.createElement('span');
-	label.className = 'mg-label';
-	label.textContent = options.addLabel;
-
 	const select = document.createElement('select');
 	select.className = 'mg-select mg-compact-filter-picker-select';
+	select.setAttribute('aria-label', options.addLabel || options.addPlaceholder);
 	select.dataset.mgFocusKey = `filter-${options.stateKey}-picker`;
 	select.disabled = hiddenOptionalFields.length === 0;
 
@@ -840,7 +851,7 @@ function renderPicker(context, options, fields, visibleKeys) {
 
 	const placeholder = document.createElement('option');
 	placeholder.value = '';
-	placeholder.textContent = options.addPlaceholder;
+	placeholder.textContent = options.addPlaceholder || options.addLabel;
 	select.appendChild(placeholder);
 
 	hiddenOptionalFields.forEach((field) => {
@@ -862,17 +873,18 @@ function renderPicker(context, options, fields, visibleKeys) {
 		select.value = '';
 	});
 
-	if (options.addLabel !== '') {
-		wrapper.appendChild(label);
-	}
-
-	wrapper.appendChild(select);
+	wrapper.appendChild(createIconControl(select, 'plus-lg'));
 
 	return wrapper;
 }
 
 export const CompactFiltersPlugin = {
 	name: 'compactFilters',
+
+	filterRows(context, rows) {
+		const options = resolveOptions(context);
+		return applyLocalFilters(rows, options.fields, context.peekState()[options.stateKey] || {});
+	},
 
 	install(context) {
 		const options = resolveOptions(context);
@@ -884,6 +896,10 @@ export const CompactFiltersPlugin = {
 		context._compactFiltersPluginTimers = {};
 		context._compactFiltersPluginControls = [];
 
+		context._filterResetDispose = context.events.on('grid:reset', ({ sections }) => {
+			if (sections.includes(options.stateKey)) clearTimers(context);
+		});
+
 		context.setState({
 			[options.stateKey]: initialFilters,
 			[options.visibilityStateKey]: initialVisibility
@@ -891,6 +907,7 @@ export const CompactFiltersPlugin = {
 	},
 
 	destroy(context) {
+		context._filterResetDispose?.();
 		clearTimers(context);
 		destroyRenderedControls(context);
 	},
@@ -902,6 +919,12 @@ export const CompactFiltersPlugin = {
 
 			if (!key) {
 				return context.grid;
+			}
+
+			const timers = context._compactFiltersPluginTimers || {};
+			if (Object.prototype.hasOwnProperty.call(timers, key)) {
+				window.clearTimeout(timers[key]);
+				delete timers[key];
 			}
 
 			const currentFilters = getFilterState(context, options);
@@ -1039,6 +1062,7 @@ export const CompactFiltersPlugin = {
 						clearButton.type = 'button';
 						clearButton.className = 'mg-button mg-filter-clear mg-compact-filter-clear';
 						clearButton.textContent = options.clearLabel;
+						addControlIcon(clearButton, 'x');
 
 						clearButton.addEventListener('click', () => {
 							context.execute('clearFilters');

@@ -1,3 +1,4 @@
+import { addControlIcon } from '../utils/icons.js';
 function resolveOptions(context) {
 	return {
 		zone: 'actions',
@@ -166,6 +167,7 @@ export const BulkActionsPlugin = {
 						button.type = 'button';
 						button.className = 'mg-button mg-bulk-action-button';
 						button.textContent = action.label;
+						if (action.icon) addControlIcon(button, action.icon);
 						button.disabled = action.disabled === true || selectedRows.length === 0;
 
 						button.addEventListener('click', () => {

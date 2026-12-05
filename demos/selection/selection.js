@@ -23,7 +23,7 @@ const data = [
 
 const layout = createClassicLayout({
 	top: ['toolbar', 'actions'],
-	bottom: ['footerInfo', 'footerPaging']
+	bottom: ['footerInfo']
 });
 
 const grid = new ModularGrid('#selection-grid', {
@@ -40,6 +40,7 @@ const grid = new ModularGrid('#selection-grid', {
 		ResetPlugin
 	],
 	pluginOptions: {
+		paging: { zone: 'footerInfo', order: 30 },
 		selection: {
 			zone: 'actions',
 			zoneOrder: 10,

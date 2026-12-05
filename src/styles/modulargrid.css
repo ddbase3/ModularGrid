@@ -174,52 +174,22 @@
 }
 
 .mg-header-cell-reorderable {
-	padding-left: 8px;
+	cursor: grab;
+	user-select: none;
+}
+
+.mg-header-cell-reorderable:active,
+.mg-column-reordering .mg-header-cell-reorderable {
+	cursor: grabbing;
+}
+
+.mg-header-cell-reorderable:focus-visible {
+	outline: 2px solid currentColor;
+	outline-offset: -2px;
 }
 
 .mg-header-cell-resizable {
 	padding-right: 14px;
-}
-
-.mg-column-reorder-handle {
-	position: relative;
-	flex: 0 0 auto;
-	display: inline-flex;
-	align-items: flex-end;
-	justify-content: center;
-	width: 12px;
-	min-width: 12px;
-	height: 17px;
-	padding: 0;
-	margin: 0;
-	border: 0;
-	background: transparent;
-	color: #9a9a9a;
-	cursor: grab;
-	font-size: 10px;
-	line-height: 1;
-	letter-spacing: -1px;
-	user-select: none;
-	z-index: 2;
-	align-self: flex-end;
-}
-
-.mg-header-cell-topline > .mg-column-reorder-handle,
-.mg-header-menu-topline > .mg-column-reorder-handle {
-	align-self: flex-end;
-	top: 0;
-}
-
-.mg-column-reorder-handle:hover {
-	color: #555;
-}
-
-.mg-column-reorder-handle:active {
-	cursor: grabbing;
-}
-
-.mg-column-reordering .mg-column-reorder-handle {
-	cursor: grabbing;
 }
 
 .mg-column-drag-source {
@@ -288,6 +258,7 @@
 	align-items: center;
 	gap: 4px;
 	padding: 0;
+	margin: 0;
 	border: 0;
 	background: transparent;
 	font-weight: 600;
@@ -1267,7 +1238,7 @@
 
 .mg-header-menu-topline {
 	display: grid;
-	grid-template-columns: auto minmax(0, 1fr) auto;
+	grid-template-columns: minmax(0, 1fr) auto;
 	align-items: end;
 	column-gap: 6px;
 	min-width: 0;
@@ -1308,17 +1279,35 @@
 
 .mg-header-menu-label-sub {
 	display: block;
-	padding-left: 0;
-	margin-left: 0;
+	justify-self: start;
+	padding: 0;
+	margin: 0;
+	border: 0;
+	background: transparent;
+	font: inherit;
 	font-size: 11px;
 	font-weight: 400;
-	color: #777;
+	color: #666;
 	line-height: 1.2;
 	text-align: left;
+	cursor: pointer;
 }
 
-.mg-header-menu-bar-reorderable .mg-header-menu-label-sub {
-	padding-left: 0;
+.mg-header-menu-label-sub:disabled {
+	cursor: default;
+}
+
+.mg-header-label-button:not(:disabled):hover,
+.mg-header-menu-label-sub:not(:disabled):hover {
+	text-decoration: underline;
+}
+
+.mg-header-label-button:focus-visible,
+.mg-header-menu-label-sub:focus-visible,
+.mg-header-menu-trigger:focus-visible,
+.mg-sort-button:focus-visible {
+	outline: 2px solid currentColor;
+	outline-offset: 1px;
 }
 
 .mg-header-menu {

@@ -118,6 +118,34 @@ For ClientStack deployments, maintain the development source
 `assets/modulargrid/styles/modulargrid.css` together. The browser smoke test
 checks generic host table styling in both stylesheet orders.
 
+## Column header interaction
+
+Column labels and the active sort hint start at the same left edge. With
+`HeaderMenuPlugin`, the label toggles the configured default sort field and
+clicking the sort hint reverses the currently active field without changing it.
+The existing menu trigger remains a separate control.
+
+The unused header surface is the native drag source (`grab` / `grabbing`);
+there is no separate reorder handle. Buttons, links and other interactive
+header controls cannot start a column drag. The resize handle retains its own
+`col-resize` cursor and behavior. Utility columns and columns excluded by
+`table.reorderableColumns: false` or `column.reorderable: false` cannot be moved.
+Reordering stays within the effective pinned section.
+
+Keyboard users can focus a reorderable header and use Left/Right arrow keys.
+The existing HeaderMenuPlugin also offers adjacent-column moves without
+requiring dragging, using the localized `moveColumn` label and the target
+column name. All interaction methods execute the same `moveColumn` command.
+Enable HeaderMenuPlugin on reorderable columns when a non-dragging pointer
+alternative is required; the plain table view alone offers dragging and
+keyboard reordering. Custom menu item callbacks must retain the move actions
+if that alternative is required. No new settings or storage are introduced.
+
+Browser smoke coverage includes header alignment, sort hint toggling, control
+exclusion, keyboard focus, and menu and drag reordering. For a native pointer
+check, drag the empty space beside the column label, then verify the header
+moves, the labels still sort, and the menu and resize controls remain usable.
+
 ## Table zebra rows
 
 The table view supports zebra row classes by default.

@@ -31,6 +31,43 @@ export function resolveEffectivePinnedSide(column) {
 	return normalizeExplicitPinnedSide(column);
 }
 
+export function isReorderableColumn(column, tableOptions = {}) {
+	return tableOptions.reorderableColumns !== false
+		&& !!column
+		&& column.reorderable !== false
+		&& !isUtilityColumn(column);
+}
+
+export function canReorderColumns(source, target, tableOptions = {}) {
+	return isReorderableColumn(source, tableOptions)
+		&& isReorderableColumn(target, tableOptions)
+		&& source.key !== target.key
+		&& resolveEffectivePinnedSide(source) === resolveEffectivePinnedSide(target);
+}
+
+export function getAdjacentReorderTarget(columns, column, step, tableOptions = {}) {
+	if (!isReorderableColumn(column, tableOptions) || (step !== -1 && step !== 1)) {
+		return null;
+	}
+
+	const visibleColumns = (columns || []).filter((entry) => entry.visible !== false);
+	const index = visibleColumns.findIndex((entry) => entry.key === column.key);
+
+	if (index === -1) {
+		return null;
+	}
+
+	for (let nextIndex = index + step; nextIndex >= 0 && nextIndex < visibleColumns.length; nextIndex += step) {
+		const target = visibleColumns[nextIndex];
+
+		if (canReorderColumns(column, target, tableOptions)) {
+			return target;
+		}
+	}
+
+	return null;
+}
+
 export function hasPinnedDataColumns(columns) {
 	return (columns || []).some((column) => {
 		return !isUtilityColumn(column) && normalizeExplicitPinnedSide(column) !== '';

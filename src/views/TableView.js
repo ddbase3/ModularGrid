@@ -8,7 +8,7 @@ import {
 } from '../utils/rowDetail.js';
 import { computeSummaryMetric, formatSummaryMetric } from '../utils/summary.js';
 import { wrapTextDisplayContent } from '../utils/textDisplay.js';
-import { isUtilityColumn, resolveEffectivePinnedSide } from '../utils/columnPinning.js';
+import { canReorderColumns, getAdjacentReorderTarget, isReorderableColumn, isUtilityColumn, resolveEffectivePinnedSide } from '../utils/columnPinning.js';
 
 const tableViewStateMap = new WeakMap();
 
@@ -241,22 +241,6 @@ function isResizableColumn(column, tableOptions) {
 	}
 
 	if (!column || column.resizable === false) {
-		return false;
-	}
-
-	if (isUtilityColumn(column)) {
-		return false;
-	}
-
-	return true;
-}
-
-function isReorderableColumn(column, tableOptions) {
-	if (tableOptions.reorderableColumns === false) {
-		return false;
-	}
-
-	if (!column || column.reorderable === false) {
 		return false;
 	}
 
@@ -1169,11 +1153,7 @@ export class TableView {
 				return false;
 			}
 
-			if (!isReorderableColumn(sourceColumn, tableOptions) || !isReorderableColumn(targetColumn, tableOptions)) {
-				return false;
-			}
-
-			return resolveEffectivePinnedSide(sourceColumn) === resolveEffectivePinnedSide(targetColumn);
+			return canReorderColumns(sourceColumn, targetColumn, tableOptions);
 		};
 
 		const resolveDropPosition = (event, cell) => {
@@ -1183,18 +1163,45 @@ export class TableView {
 			return relativeX <= rect.width / 2 ? 'before' : 'after';
 		};
 
-		const createReorderHandle = (column) => {
-			const handle = createElement('button', 'mg-column-reorder-handle');
-			handle.type = 'button';
-			handle.draggable = true;
-			handle.textContent = '⠿';
-			handle.setAttribute('aria-label', grid.getString('moveColumn', { column: column.label || column.key }));
+		const clearReorderState = () => {
+			dragSourceKey = '';
+			dragSourceSide = '';
+			delete table.dataset.mgDraggedColumnKey;
+			table.classList.remove('mg-column-reordering');
+			clearDropIndicator();
+		};
 
-			handle.addEventListener('dragstart', (event) => {
+		const bindColumnReordering = (th, column) => {
+			th.classList.add('mg-header-cell-reorderable');
+			th.tabIndex = 0;
+			th.setAttribute('aria-description', grid.getString('moveColumn', { column: column.label || column.key }));
+			th.setAttribute('aria-keyshortcuts', 'ArrowLeft ArrowRight');
+			th.dataset.mgFocusKey = `column-reorder-${encodeURIComponent(column.key)}`;
+
+			th.addEventListener('pointerdown', (event) => {
+				// Native dragging belongs to the header background, not to its controls.
+				th.draggable = event.button === 0 && !isInteractiveTarget(event.target)
+					&& !(event.target instanceof Element && event.target.closest('[contenteditable="true"], [role="button"], [role="link"]'));
+			}, true);
+
+			th.addEventListener('pointerup', () => {
+				th.draggable = false;
+			}, true);
+
+			th.addEventListener('dragstart', (event) => {
+				if (event.target !== th) {
+					return;
+				}
+
+				if (!th.draggable) {
+					event.preventDefault();
+					return;
+				}
+
 				dragSourceKey = column.key;
 				dragSourceSide = resolveEffectivePinnedSide(column);
 				table.dataset.mgDraggedColumnKey = column.key;
-				document.body.classList.add('mg-column-reordering');
+				table.classList.add('mg-column-reordering');
 
 				if (event.dataTransfer) {
 					event.dataTransfer.effectAllowed = 'move';
@@ -1202,32 +1209,32 @@ export class TableView {
 				}
 			});
 
-			handle.addEventListener('dragend', () => {
-				dragSourceKey = '';
-				dragSourceSide = '';
-				delete table.dataset.mgDraggedColumnKey;
-				document.body.classList.remove('mg-column-reordering');
-				clearDropIndicator();
+			th.addEventListener('dragend', (event) => {
+				if (event.target === th) {
+					th.draggable = false;
+					clearReorderState();
+				}
 			});
 
-			return handle;
-		};
+			th.addEventListener('keydown', (event) => {
+				if (event.target !== th || !['ArrowLeft', 'ArrowRight'].includes(event.key)
+					|| event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) {
+					return;
+				}
 
-		const injectReorderHandleIntoHeaderContent = (headerContent, column) => {
-			if (!(headerContent instanceof HTMLElement) || !isReorderableColumn(column, tableOptions)) {
-				return false;
-			}
+				const step = event.key === 'ArrowLeft' ? -1 : 1;
+				const target = getAdjacentReorderTarget(renderColumns, column, step, tableOptions);
 
-			const headerMenuTopline = headerContent.querySelector(':scope > .mg-header-menu-topline');
+				event.preventDefault();
 
-			if (!(headerMenuTopline instanceof HTMLElement)) {
-				return false;
-			}
-
-			headerContent.classList.add('mg-header-menu-bar-reorderable');
-			headerMenuTopline.prepend(createReorderHandle(column));
-
-			return true;
+				if (target) {
+					grid.execute('moveColumn', {
+						fromKey: column.key,
+						toKey: target.key,
+						position: step === -1 ? 'before' : 'after'
+					});
+				}
+			});
 		};
 
 		renderColumns.forEach((column, index) => {
@@ -1236,6 +1243,10 @@ export class TableView {
 			th.dataset.mgColumnIndex = String(index);
 			th.dataset.mgColumnKey = column.key;
 			applyColumnSizeStyles(th, column);
+
+			if (isReorderableColumn(column, tableOptions)) {
+				bindColumnReordering(th, column);
+			}
 
 			th.addEventListener('mouseenter', () => {
 				setColumnHoverState(table, index, true);
@@ -1264,18 +1275,14 @@ export class TableView {
 
 			th.addEventListener('drop', (event) => {
 				const sourceKey = dragSourceKey || table.dataset.mgDraggedColumnKey || '';
-				const position = activeDropPosition || resolveDropPosition(event, th);
+				const position = activeDropCell === th ? activeDropPosition : resolveDropPosition(event, th);
 
 				if (!isCompatibleReorderTarget(sourceKey, column.key)) {
 					return;
 				}
 
 				event.preventDefault();
-				clearDropIndicator();
-				document.body.classList.remove('mg-column-reordering');
-				dragSourceKey = '';
-				dragSourceSide = '';
-				delete table.dataset.mgDraggedColumnKey;
+				clearReorderState();
 
 				grid.execute('moveColumn', {
 					fromKey: sourceKey,
@@ -1285,49 +1292,38 @@ export class TableView {
 			});
 
 			const renderedHeaderContent = grid.renderHeaderContent(column);
-			const usedInlineHeaderStructure = injectReorderHandleIntoHeaderContent(renderedHeaderContent, column);
+			const headerCellContent = createElement('div', 'mg-header-cell-content');
+			const headerCellTopline = createElement('div', 'mg-header-cell-topline');
+			const headerCellContentMain = createElement('div', 'mg-header-cell-content-main');
 
-			if (usedInlineHeaderStructure) {
-				th.appendChild(renderedHeaderContent);
+			headerCellContentMain.style.flex = '1 1 auto';
+
+			if (column.sortable === false) {
+				appendContent(headerCellContentMain, renderedHeaderContent);
 			}
 			else {
-				const headerCellContent = createElement('div', 'mg-header-cell-content');
-				const headerCellTopline = createElement('div', 'mg-header-cell-topline');
-				const headerCellContentMain = createElement('div', 'mg-header-cell-content-main');
+				const button = createElement('button', 'mg-sort-button');
+				button.type = 'button';
+				button.dataset.mgFocusKey = `column-sort-${encodeURIComponent(column.key)}`;
 
-				headerCellContentMain.style.flex = '1 1 auto';
+				appendContent(button, renderedHeaderContent);
 
-				if (isReorderableColumn(column, tableOptions)) {
-					headerCellContentMain.classList.add('mg-header-cell-reorderable');
-					headerCellTopline.appendChild(createReorderHandle(column));
+				if (viewModel.sortKey === column.key) {
+					const indicator = createElement('span', 'mg-sort-indicator');
+					indicator.textContent = viewModel.sortDirection === 'asc' ? '▲' : '▼';
+					button.appendChild(indicator);
 				}
 
-				if (column.sortable === false) {
-					appendContent(headerCellContentMain, renderedHeaderContent);
-				}
-				else {
-					const button = createElement('button', 'mg-sort-button');
-					button.type = 'button';
+				button.addEventListener('click', () => {
+					grid.toggleSort(column.key);
+				});
 
-					appendContent(button, renderedHeaderContent);
-
-					if (viewModel.sortKey === column.key) {
-						const indicator = createElement('span', 'mg-sort-indicator');
-						indicator.textContent = viewModel.sortDirection === 'asc' ? '▲' : '▼';
-						button.appendChild(indicator);
-					}
-
-					button.addEventListener('click', () => {
-						grid.toggleSort(column.key);
-					});
-
-					headerCellContentMain.appendChild(button);
-				}
-
-				headerCellTopline.appendChild(headerCellContentMain);
-				headerCellContent.appendChild(headerCellTopline);
-				th.appendChild(headerCellContent);
+				headerCellContentMain.appendChild(button);
 			}
+
+			headerCellTopline.appendChild(headerCellContentMain);
+			headerCellContent.appendChild(headerCellTopline);
+			th.appendChild(headerCellContent);
 
 			if (isResizableColumn(column, tableOptions)) {
 				th.classList.add('mg-header-cell-resizable');

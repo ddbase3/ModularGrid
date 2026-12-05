@@ -138,7 +138,8 @@ The following already work in the current foundation:
 - configurable column widths
 - column min/max width support
 - column resize handles for visible data columns
-- visible-column drag-and-drop reordering in table view
+- visible-column reordering from the free header surface, with keyboard arrow keys and HeaderMenuPlugin move actions
+- aligned clickable header label and active sort hint, without a separate reorder handle
 - column selector order synchronized with the current visible column order
 - open row-action menus raise above neighbouring table rows
 - reset via plugin

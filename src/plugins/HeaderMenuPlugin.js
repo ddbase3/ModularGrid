@@ -1,4 +1,5 @@
 import { createElement } from '../utils/dom.js';
+import { getAdjacentReorderTarget } from '../utils/columnPinning.js';
 import { attachFloatingDropdown, setFloatingDropdownOpenState } from '../utils/dropdown.js';
 
 function resolveOptions(context) {
@@ -363,6 +364,25 @@ function buildDefaultItems(context, column, options) {
 		}
 	}
 
+	for (const step of [-1, 1]) {
+		const target = getAdjacentReorderTarget(state.columns, column, step, context.getOptions().table);
+
+		if (target) {
+			const position = step === -1 ? 'before' : 'after';
+			items.push({
+				key: `move-column-${position}`,
+				label: `${context.getString('moveColumn', { column: column.label || column.key })}: ${step === -1 ? '←' : '→'} ${target.label || target.key}`,
+				onClick() {
+					preserveTableScroll(context, () => context.execute('moveColumn', {
+						fromKey: column.key,
+						toKey: target.key,
+						position
+					}));
+				}
+			});
+		}
+	}
+
 	if (options.showClearSortAction !== false && currentSortKey !== '') {
 		items.push({
 			key: 'clear-sort',
@@ -414,6 +434,7 @@ function renderHeaderLabelButton(column, context) {
 
 	button.type = 'button';
 	button.dataset.mgHeaderColumnKey = column.key;
+	button.dataset.mgFocusKey = `column-label-sort-${encodeURIComponent(column.key)}`;
 	button.dataset.mgHeaderDefaultSortKey = sortConfig.defaultSortKey;
 	button.dataset.mgHeaderDefaultSortDirection = sortConfig.defaultSortDirection;
 
@@ -436,7 +457,7 @@ function renderHeaderLabelButton(column, context) {
 	return button;
 }
 
-function renderHeaderSortHint(column, grid, options) {
+function renderHeaderSortHint(column, grid, context, options) {
 	const query = grid.getState().query || {};
 	const sortConfig = resolveSortConfig(column);
 	const active = isColumnSortActive(column, query);
@@ -445,11 +466,21 @@ function renderHeaderSortHint(column, grid, options) {
 		return null;
 	}
 
-	const hint = createElement('div', 'mg-header-menu-label-sub');
+	const hint = createElement('button', 'mg-header-menu-label-sub');
+	hint.type = 'button';
+	hint.dataset.mgFocusKey = `column-active-sort-${encodeURIComponent(column.key)}`;
 	const sortLabel = getSortOptionLabel(sortConfig.sortOptions, query.sortKey);
 	const directionMarker = query.sortDirection === 'desc' ? '▼' : '▲';
 
 	hint.textContent = `${options.labels.sortedBy} ${sortLabel} ${directionMarker}`;
+	hint.setAttribute('aria-label', `${options.labels.sortedBy} ${sortLabel} ${context.getString(query.sortDirection === 'desc' ? 'descending' : 'ascending')}`);
+	hint.disabled = column.__mgHeaderMenuOriginalSortable === false;
+
+	hint.addEventListener('click', (event) => {
+		event.preventDefault();
+		event.stopPropagation();
+		setSort(context, query.sortKey, query.sortDirection === 'asc' ? 'desc' : 'asc');
+	});
 
 	return hint;
 }
@@ -462,7 +493,7 @@ function renderHeaderMenu(column, grid, context, options) {
 	const topLine = createElement('div', 'mg-header-menu-topline');
 	const labelStack = createElement('div', 'mg-header-menu-label-stack');
 	const labelButton = renderHeaderLabelButton(column, context);
-	const hint = renderHeaderSortHint(column, grid, options);
+	const hint = renderHeaderSortHint(column, grid, context, options);
 	const details = createElement('details', 'mg-header-menu');
 	const summary = createElement('summary', 'mg-header-menu-trigger');
 	const menu = createElement('div', 'mg-header-menu-dropdown');
@@ -470,6 +501,7 @@ function renderHeaderMenu(column, grid, context, options) {
 
 	summary.textContent = options.buttonLabel;
 	summary.title = context.getString('columnMenu');
+	summary.dataset.mgFocusKey = `column-menu-${encodeURIComponent(column.key)}`;
 
 	items.forEach((item) => {
 		if (!item || typeof item !== 'object') {
@@ -508,6 +540,7 @@ function renderHeaderMenu(column, grid, context, options) {
 		button.addEventListener('click', () => {
 			setFloatingDropdownOpenState(context.grid, stateKey, false);
 			details.open = false;
+			summary.focus();
 
 			if (typeof item.onClick === 'function') {
 				item.onClick({

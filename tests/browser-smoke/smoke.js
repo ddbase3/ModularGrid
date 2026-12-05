@@ -816,7 +816,7 @@ try {
 	const selectionResizeHandle = selectionHeaderCell?.querySelector('.mg-column-resize-handle');
 	const rowActionsResizeHandle = rowActionsHeaderCellInitial?.querySelector('.mg-column-resize-handle');
 	const personResizeHandle = personHeaderCellInitial?.querySelector('.mg-column-resize-handle');
-	const amountReorderHandleInitial = amountHeaderCellInitial?.querySelector('.mg-column-reorder-handle');
+	const amountReorderSurfaceInitial = amountHeaderCellInitial;
 	const personWidthBeforeResize = personHeaderCellInitial?.getBoundingClientRect().width || 0;
 
 	assertBoxSizingIsolation(document.querySelector('#test-grid'));
@@ -864,7 +864,18 @@ try {
 	assert(!selectionResizeHandle, 'Selection utility column does not render a resize handle');
 	assert(!rowActionsResizeHandle, 'Row actions utility column does not render a resize handle');
 	assert(!!personResizeHandle, 'Regular data columns render a resize handle');
-	assert(!!amountReorderHandleInitial, 'Regular data columns render a reorder handle');
+	assert(amountReorderSurfaceInitial?.classList.contains('mg-header-cell-reorderable'), 'Regular data column header is a reorder surface');
+	assert(!document.querySelector('#test-grid .mg-column-reorder-handle'), 'Column headers do not render separate reorder handles');
+	assert(!selectionHeaderCell.classList.contains('mg-header-cell-reorderable') && !rowActionsHeaderCellInitial.classList.contains('mg-header-cell-reorderable'), 'Utility column headers cannot be reordered');
+	assert(getComputedStyle(amountReorderSurfaceInitial).cursor === 'grab', 'Free header area displays the grab cursor');
+	assert(getComputedStyle(amountReorderSurfaceInitial.querySelector('.mg-header-label-button')).cursor === 'pointer', 'Header label displays the sort cursor');
+	assert(getComputedStyle(amountReorderSurfaceInitial.querySelector('.mg-header-menu-trigger')).cursor === 'pointer', 'Header menu retains the pointer cursor');
+	assert(getComputedStyle(personResizeHandle).cursor === 'col-resize', 'Resize area retains the resize cursor');
+
+	for (const control of amountReorderSurfaceInitial.querySelectorAll('button, summary')) {
+		control.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0 }));
+		assert(!amountReorderSurfaceInitial.draggable, 'Interactive header controls do not arm column dragging');
+	}
 
 	dispatchMouseEvent(personResizeHandle, 'mousedown', 400, 10);
 	dispatchMouseEvent(window, 'mousemove', 460, 10);
@@ -878,11 +889,13 @@ try {
 	const reorderDataTransfer = createDataTransferStub();
 	const currentPersonHeaderCell = getHeaderCell('person');
 	const personHeaderRect = currentPersonHeaderCell.getBoundingClientRect();
-	const amountReorderHandle = getHeaderCell('amount_display')?.querySelector('.mg-column-reorder-handle');
+	const amountReorderSurface = getHeaderCell('amount_display');
 
-	assert(!!amountReorderHandle, 'Reorder handle is still available after rerender');
+	assert(amountReorderSurface.classList.contains('mg-header-cell-reorderable'), 'Reorder surface is still available after rerender');
+	amountReorderSurface.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0 }));
+	assert(amountReorderSurface.draggable, 'Pointer down in free header area arms native dragging');
 
-	dispatchDragEvent(amountReorderHandle, 'dragstart', {
+	dispatchDragEvent(amountReorderSurface, 'dragstart', {
 		dataTransfer: reorderDataTransfer,
 		clientX: 0,
 		clientY: 0
@@ -940,6 +953,30 @@ try {
 		visibleHeaderOrderAfterRestore.indexOf('person') < visibleHeaderOrderAfterRestore.indexOf('amount_display'),
 		'Column order can be restored for the remaining smoke assertions'
 	);
+
+	const keyboardOrder = getVisibleHeaderColumnKeys();
+	const keyboardHeader = getHeaderCell('amount_display');
+	keyboardHeader.focus();
+	keyboardHeader.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true, cancelable: true }));
+	await settleFrames(2);
+	assert(getVisibleHeaderColumnKeys().indexOf('amount_display') === keyboardOrder.indexOf('amount_display') - 1, 'Focused header moves left with ArrowLeft');
+	assert(document.activeElement === getHeaderCell('amount_display'), 'Keyboard reordering retains focus on the moved column');
+	getHeaderCell('amount_display').dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true, cancelable: true }));
+	await settleFrames(2);
+	assert(getVisibleHeaderColumnKeys().join('|') === keyboardOrder.join('|'), 'ArrowRight restores the original column order');
+
+	const moveMenu = await openHeaderMenuForColumn('amount_display', 2);
+	const moveBefore = findActionByKey(moveMenu.menu, 'move-column-before');
+	assert(!!moveBefore, 'Existing header menu offers a single-click column move');
+	dispatchClick(moveBefore);
+	await settleFrames(2);
+	assert(getVisibleHeaderColumnKeys().indexOf('amount_display') === keyboardOrder.indexOf('amount_display') - 1, 'Header menu can move a column without dragging');
+	const restoreMenu = await openHeaderMenuForColumn('amount_display', 2);
+	const moveAfter = findActionByKey(restoreMenu.menu, 'move-column-after');
+	assert(!!moveAfter, 'Header menu offers the opposite move after rerender');
+	dispatchClick(moveAfter);
+	await settleFrames(2);
+	assert(getVisibleHeaderColumnKeys().join('|') === keyboardOrder.join('|'), 'Header menu restores column order');
 
 	assert(document.querySelectorAll('#test-grid tbody tr.mg-row').length === 2, 'First grid renders first page with 2 data rows');
 	assert(initialRows[0]?.classList.contains('mg-row-odd') === true, 'First visible table row gets the odd zebra class');
@@ -1008,6 +1045,12 @@ try {
 	assert(grid.getState().query.sortKey === 'lastname' && grid.getState().query.sortDirection === 'asc', 'Header label click sorts by configured default field');
 	assert(document.querySelectorAll('#test-grid .mg-header-menu-label-sub').length === 1, 'Only the active sorted header shows a sort hint');
 	assert(document.querySelector('#test-grid .mg-header-menu-label-sub').textContent.includes('Last name'), 'Active header sort hint shows the configured database field');
+	const sortedHeader = getHeaderCell('person');
+	const labelRect = sortedHeader.querySelector('.mg-header-label-button').getBoundingClientRect();
+	const hintRect = sortedHeader.querySelector('.mg-header-menu-label-sub').getBoundingClientRect();
+	assert(Math.abs(labelRect.left - hintRect.left) < 1, 'Column label and sort hint have the same left edge');
+	assert(hintRect.width < sortedHeader.getBoundingClientRect().width, 'Sort hint does not cover the free reorder area');
+	assert(getComputedStyle(sortedHeader.querySelector('.mg-header-menu-label-sub')).cursor === 'pointer', 'Sort hint is an interactive sort target');
 
 	personHeaderCell = getHeaderCell('person');
 	const personHeaderMenuTrigger = personHeaderCell.querySelector('.mg-header-menu-trigger');
@@ -1046,6 +1089,16 @@ try {
 
 	assert(grid.getState().query.sortKey === 'email' && grid.getState().query.sortDirection === 'desc', 'Header menu can sort by configured secondary field');
 	assert(document.querySelector('#test-grid .mg-header-menu-label-sub').textContent.includes('Email'), 'Active header sort hint switches to the selected database field');
+	let activeSortHint = getHeaderCell('person').querySelector('.mg-header-menu-label-sub');
+	activeSortHint.focus();
+	dispatchClick(activeSortHint);
+	await settleFrames(2);
+	assert(grid.getState().query.sortKey === 'email' && grid.getState().query.sortDirection === 'asc', 'Sort hint click reverses the active secondary field, not the default field');
+	activeSortHint = getHeaderCell('person').querySelector('.mg-header-menu-label-sub');
+	assert(document.activeElement === activeSortHint, 'Sort hint retains keyboard focus after reversing direction');
+	dispatchClick(activeSortHint);
+	await settleFrames(2);
+	assert(grid.getState().query.sortKey === 'email' && grid.getState().query.sortDirection === 'desc', 'Second sort hint click restores the active sort direction');
 
 	headerMenuState = await openHeaderMenuForColumn('person', 1);
 	personHeaderMenu = headerMenuState.menu;

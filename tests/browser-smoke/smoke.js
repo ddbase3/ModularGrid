@@ -94,6 +94,49 @@ function assertTableBordersWithHostStyles(container, context) {
 	}
 }
 
+function assertBoxSizingIsolation(container) {
+	const gridStyles = document.querySelector('link[rel="stylesheet"]');
+	const hostStyles = document.createElement('style');
+	hostStyles.textContent = 'header ul a.headbtn { display: inline-block; height: 1.5em; padding: .5em 1em .5em 2em; line-height: 1.5em; }';
+	const header = document.createElement('header');
+	header.innerHTML = '<ul><li><a class="headbtn" href="#"><span>Host action</span></a></li></ul>';
+	document.body.appendChild(header);
+	const button = header.querySelector('.headbtn');
+	const snapshot = () => ({
+		boxSizing: getComputedStyle(button).boxSizing,
+		height: button.getBoundingClientRect().height
+	});
+
+	try {
+		gridStyles.before(hostStyles);
+		gridStyles.disabled = true;
+		const baseline = snapshot();
+		gridStyles.disabled = false;
+
+		for (const hostFirst of [true, false]) {
+			if (hostFirst) {
+				gridStyles.before(hostStyles);
+			}
+			else {
+				gridStyles.after(hostStyles);
+			}
+
+			const order = hostFirst ? 'host CSS first' : 'host CSS last';
+			const actual = snapshot();
+			assert(actual.boxSizing === baseline.boxSizing && actual.height === baseline.height,
+				`Host header button retains its box sizing and height (${order})`);
+			assert(['.mg-layout-stack', '.mg-table', '.mg-table td'].every((selector) => {
+				return getComputedStyle(container.querySelector(selector)).boxSizing === 'border-box';
+			}), `Grid layout and cells retain border-box sizing (${order})`);
+		}
+	}
+	finally {
+		gridStyles.disabled = false;
+		hostStyles.remove();
+		header.remove();
+	}
+}
+
 function nextFrame() {
 	return new Promise((resolve) => {
 		requestAnimationFrame(() => {
@@ -776,6 +819,7 @@ try {
 	const amountReorderHandleInitial = amountHeaderCellInitial?.querySelector('.mg-column-reorder-handle');
 	const personWidthBeforeResize = personHeaderCellInitial?.getBoundingClientRect().width || 0;
 
+	assertBoxSizingIsolation(document.querySelector('#test-grid'));
 	assertTableBordersWithHostStyles(document.querySelector('#test-grid'), 'Initial table');
 	assert(!!tableScroll, 'Table view renders a horizontal scroll container');
 	assert(tableScroll.scrollWidth > tableScroll.clientWidth, 'Wide table content can overflow horizontally inside the scroll container');
@@ -975,6 +1019,9 @@ try {
 
 	assert(personHeaderMenu?.classList.contains('mg-dropdown-menu-floating') === true, 'Header dropdown is promoted to floating positioning');
 	assert(window.getComputedStyle(personHeaderMenu).position === 'fixed', 'Header dropdown uses fixed positioning to escape clipping containers');
+	assert(personHeaderMenu.parentElement === document.body && [personHeaderMenu, ...personHeaderMenu.querySelectorAll('*')].every((element) => {
+		return getComputedStyle(element).boxSizing === 'border-box';
+	}), 'Body-mounted header dropdown and descendants retain border-box sizing');
 	assert((personHeaderMenuRect?.left || 0) >= 0 && (personHeaderMenuRect?.right || 0) <= window.innerWidth, 'Header dropdown stays inside the viewport horizontally');
 	assert((personHeaderMenuRect?.bottom || 0) <= window.innerHeight, 'Header dropdown stays inside the viewport vertically');
 

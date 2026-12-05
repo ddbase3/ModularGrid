@@ -1,4 +1,6 @@
-* {
+/* Keep layout defaults inside the grid and its body-mounted menus. */
+:where(.mg-layout-stack, .mg-layout-row, .mg-zone, .mg-view, .mg-dropdown-menu, .mg-header-menu-dropdown, .mg-dropdown-menu-floating),
+:where(.mg-layout-stack, .mg-layout-row, .mg-zone, .mg-view, .mg-dropdown-menu, .mg-header-menu-dropdown, .mg-dropdown-menu-floating) * {
 	box-sizing: border-box;
 }
 

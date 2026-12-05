@@ -93,6 +93,17 @@ Then open for example:
 - `http://localhost:8000/demos/grouping-infinite-ajax/`
 - `http://localhost:8000/tests/browser-smoke/`
 
+## CSS isolation in host pages
+
+ModularGrid applies its `border-box` sizing only to its generated layout nodes,
+their descendants and its dropdown menus. This includes custom root layouts
+without `mg-layout-root` and floating menus mounted directly under `body`.
+The stylesheet must not reset the box model of unrelated host elements, such as
+Base3Template header buttons. The scoped `:where()` selectors preserve the
+original zero specificity so existing component-specific overrides still work.
+The browser smoke test verifies host button geometry and grid sizing in both
+stylesheet orders, including the detached dropdown sizing after opening.
+
 ## Table styling in host pages
 
 ModularGrid owns its table and cell borders. The table has no outer border, and

@@ -93,6 +93,20 @@ Then open for example:
 - `http://localhost:8000/demos/grouping-infinite-ajax/`
 - `http://localhost:8000/tests/browser-smoke/`
 
+## Table styling in host pages
+
+ModularGrid owns its table and cell borders. The table has no outer border, and
+header and body cells have only their existing bottom borders. The class-based
+rules take precedence over ordinary host `table`, `th` and `td` element rules
+regardless of stylesheet load order. This includes the Base3Template default
+black table borders. No host-specific stylesheet or `!important` override is
+required. Ordinary tables outside the grid are unaffected.
+
+For ClientStack deployments, maintain the development source
+`dev/ModularGrid/src/styles/modulargrid.css` and its identical deployed copy
+`assets/modulargrid/styles/modulargrid.css` together. The browser smoke test
+checks generic host table styling in both stylesheet orders.
+
 ## Table zebra rows
 
 The table view supports zebra row classes by default.

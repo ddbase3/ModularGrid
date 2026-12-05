@@ -45,6 +45,55 @@ function assert(condition, message) {
 	log(`PASS: ${message}`, 'pass');
 }
 
+function assertTableBordersWithHostStyles(container, context) {
+	const gridStyles = document.querySelector('link[rel="stylesheet"]');
+	const hostStyles = document.createElement('style');
+	hostStyles.textContent = 'table { border-collapse: collapse; } table, th, td { border: 1px solid black; } td, th { padding: .1em .5em; text-align: left; } th { background: #eee; }';
+	const plainTable = document.createElement('table');
+	plainTable.innerHTML = '<thead><tr><th></th></tr></thead><tbody><tr><td></td></tr></tbody>';
+	document.body.appendChild(plainTable);
+
+	try {
+		const table = container.querySelector('.mg-table');
+		const cells = Array.from(table.querySelectorAll('th, td'));
+
+		for (const hostFirst of [true, false]) {
+			if (hostFirst) {
+				gridStyles.before(hostStyles);
+			}
+			else {
+				gridStyles.after(hostStyles);
+			}
+
+			const order = hostFirst ? 'host CSS first' : 'host CSS last';
+			const tableStyle = getComputedStyle(table);
+			assert(
+				['Top', 'Right', 'Bottom', 'Left'].every((side) => tableStyle[`border${side}Width`] === '0px'),
+				`${context}: grid table has no outer border (${order})`
+			);
+			assert(cells.length > 0 && cells.every((cell) => {
+				const style = getComputedStyle(cell);
+				const bottomColor = cell.tagName === 'TH' ? 'rgb(207, 207, 207)' : 'rgb(226, 226, 226)';
+
+				return ['Top', 'Right', 'Left'].every((side) => style[`border${side}Width`] === '0px')
+					&& style.borderBottomWidth === '1px'
+					&& style.borderBottomStyle === 'solid'
+					&& style.borderBottomColor === bottomColor;
+			}), `${context}: grid cells keep only their own bottom border (${order})`);
+			assert([plainTable, ...plainTable.querySelectorAll('th, td')].every((element) => {
+				const style = getComputedStyle(element);
+
+				return ['Top', 'Right', 'Bottom', 'Left'].every((side) => style[`border${side}Width`] === '1px'
+					&& style[`border${side}Color`] === 'rgb(0, 0, 0)');
+			}), `${context}: ordinary table keeps the host borders (${order})`);
+		}
+	}
+	finally {
+		hostStyles.remove();
+		plainTable.remove();
+	}
+}
+
 function nextFrame() {
 	return new Promise((resolve) => {
 		requestAnimationFrame(() => {
@@ -727,6 +776,7 @@ try {
 	const amountReorderHandleInitial = amountHeaderCellInitial?.querySelector('.mg-column-reorder-handle');
 	const personWidthBeforeResize = personHeaderCellInitial?.getBoundingClientRect().width || 0;
 
+	assertTableBordersWithHostStyles(document.querySelector('#test-grid'), 'Initial table');
 	assert(!!tableScroll, 'Table view renders a horizontal scroll container');
 	assert(tableScroll.scrollWidth > tableScroll.clientWidth, 'Wide table content can overflow horizontally inside the scroll container');
 	assert(selectionHeaderCell?.classList.contains('mg-cell-pinned-left') === true, 'Selection header column is pinned left by default');
@@ -1107,6 +1157,7 @@ try {
 	assert(loadedAsyncDetail?.classList.contains('mg-row-detail-loading') === false, 'Async row detail leaves the loading state after the async request resolves');
 	assert(loadedAsyncDetail?.textContent.includes(expectedAsyncDetailText) === true, 'Async row detail renders the loaded content');
 	assert(detailLoadCalls.length === 1, 'Async row detail loader runs once for the first opened row');
+	assertTableBordersWithHostStyles(document.querySelector('#test-grid'), 'Inline detail table');
 
 	dispatchClick(firstDataRow);
 	await settleFrames(2);
@@ -1149,6 +1200,7 @@ try {
 	assert(grid.getState().grouping.key === 'city', 'Grouping plugin updates grouping state');
 	assert(document.querySelectorAll('#test-grid .mg-group-row').length >= 1, 'Table view renders group header rows');
 	assert(document.querySelectorAll('#test-grid .mg-group-summary-row').length >= 1, 'Table view renders group summary rows');
+	assertTableBordersWithHostStyles(document.querySelector('#test-grid'), 'Grouped table');
 
 	const groupedRows = Array.from(document.querySelectorAll('#test-grid tbody tr.mg-row'));
 	assert(groupedRows[0]?.classList.contains('mg-row-odd') === true, 'Grouped table rows keep zebra classes on the first visible data row');

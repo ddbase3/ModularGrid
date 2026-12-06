@@ -16,7 +16,7 @@ import {
 	SplitDetailViewPlugin,
 	SummaryPlugin,
 	ViewSwitcherPlugin
-} from '../../src/index.js';
+} from '../../../../assets/modulargrid/index.js';
 
 const data = [
 	{ id: 1, firstname: 'Anna', lastname: 'Schmidt', city: 'Berlin', status: 'active', score: 87, amount: 1543.25, is_verified: true },

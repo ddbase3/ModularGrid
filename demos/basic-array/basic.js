@@ -6,7 +6,7 @@ import {
 	PagingPlugin,
 	ResetPlugin,
 	createClassicLayout
-} from '../../src/index.js';
+} from '../../../../assets/modulargrid/index.js';
 
 const demoData = [
 	{ id: 1, name: 'Alice', age: 24, city: 'Berlin', status: 'active' },

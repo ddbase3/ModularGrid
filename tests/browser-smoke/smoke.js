@@ -31,7 +31,7 @@ import {
 	createStatusPill,
 	createCellStepper,
 	createCellSwitch
-} from '../../src/index.js';
+} from '../../../../assets/modulargrid/index.js';
 
 const logElement = document.querySelector('#log');
 
@@ -1821,7 +1821,8 @@ try {
 	dispatchClick(exportButton);
 	await settleFrames(2);
 
-	const exportRunButton = document.querySelector('#test-grid .mg-export-run-button');
+	const exportRunButton = getOpenGenericDropdown()?.querySelector('.mg-export-run-button');
+	assert(!!exportRunButton, 'Export actions are accessible in the floating menu');
 	dispatchClick(exportRunButton);
 	await settleFrames(2);
 
@@ -1833,7 +1834,9 @@ try {
 		'Export plugin delegates the configured export request'
 	);
 
-	const firstActionButton = document.querySelector('#test-grid tbody tr.mg-row .mg-row-action-button');
+	await openDetailsMenu(document.querySelector('#test-grid tbody tr.mg-row .mg-row-actions-trigger'));
+	const firstActionButton = getOpenGenericDropdown()?.querySelector('.mg-row-action-button');
+	assert(!!firstActionButton, 'Row action is accessible in the floating menu');
 	dispatchClick(firstActionButton);
 	await settleFrames(2);
 

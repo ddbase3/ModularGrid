@@ -1,3 +1,5 @@
+import { appendMenuActionContent as appendDropdownActionContent } from '../../modulardropdown/index.js';
+
 /*
  * Bootstrap Icons, exact SVG paths from ClientStack/assets/icons.
  * Copyright (c) 2019-2025 The Bootstrap Authors
@@ -408,11 +410,5 @@ export function createIconControl(control, name) {
 
 // Populate existing action buttons without changing their accessible names.
 export function appendMenuActionContent(button, label, icon) {
-	if (icon) {
-		button.appendChild(createIcon(icon));
-	}
-	const text = document.createElement('span');
-	text.className = 'mg-menu-action-label';
-	text.textContent = label;
-	button.appendChild(text);
+	appendDropdownActionContent(button, label, icon ? createIcon(icon) : null);
 }

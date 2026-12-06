@@ -22,7 +22,7 @@ import {
 	SplitDetailViewPlugin,
 	SummaryPlugin,
 	ViewSwitcherPlugin
-} from '../../src/index.js';
+} from '../../../../assets/modulargrid/index.js';
 
 const ENDPOINT_URL = 'https://base3.de/modulargriddemoservice.json';
 

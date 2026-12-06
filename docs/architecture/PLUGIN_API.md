@@ -279,7 +279,7 @@ import {
 	InfiniteScrollPlugin,
 	InfoPlugin,
 	ModularGrid
-} from './src/index.js';
+} from './assets/modulargrid/index.js';
 
 const grid = new ModularGrid('#grid', {
 	layout,

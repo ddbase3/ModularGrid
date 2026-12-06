@@ -8,7 +8,7 @@ import {
 	ResetPlugin,
 	SearchPlugin,
 	createClassicLayout
-} from '../../src/index.js';
+} from '../../../../assets/modulargrid/index.js';
 
 const data = [
 	{ id: 1, name: 'Alice', age: 24, city: 'Berlin', status: 'Active', team: 'Blue' },

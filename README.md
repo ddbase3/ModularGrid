@@ -76,7 +76,7 @@ The current code base already includes:
 
 ## How to run
 
-Use any static web server from the project root.
+Use a static web server from the ClientStack plugin root. The demos load the deployed sibling libraries, so deploy both ModularGrid and ModularDropdown first.
 
 Example with Python:
 
@@ -86,12 +86,12 @@ python3 -m http.server 8000
 
 Then open for example:
 
-- `http://localhost:8000/demos/basic-array/`
-- `http://localhost:8000/demos/card-view/`
-- `http://localhost:8000/demos/extended-ajax/`
-- `http://localhost:8000/demos/infinite-ajax/`
-- `http://localhost:8000/demos/grouping-infinite-ajax/`
-- `http://localhost:8000/tests/browser-smoke/`
+- `http://localhost:8000/dev/ModularGrid/demos/basic-array/`
+- `http://localhost:8000/dev/ModularGrid/demos/card-view/`
+- `http://localhost:8000/dev/ModularGrid/demos/extended-ajax/`
+- `http://localhost:8000/dev/ModularGrid/demos/infinite-ajax/`
+- `http://localhost:8000/dev/ModularGrid/demos/grouping-infinite-ajax/`
+- `http://localhost:8000/dev/ModularGrid/tests/browser-smoke/`
 
 ## CSS isolation in host pages
 
@@ -470,3 +470,13 @@ Both exports are controlled renderers: the integer or boolean comes from the cur
 ### Local filters and switch colors
 
 With the local data pipeline, configure a field's `match` as `equals` (exact scalar comparison), `includes` (exact array member), or `contains` (case-insensitive textual substring). Both existing filter plugins support these operators; omitted `match` leaves the existing state-only behavior unchanged. All configured filters combine with search, sort and paging through the core. Server mode is unaffected. Reset cancels pending filter changes. The view only appends rows when the entire retained prefix is unchanged. Switches use green `#167347` when on, neutral grey `#94949b` when off, and lighter grey `#d4d4d8` while a write is pending.
+
+## Shared dropdowns
+
+ModularGrid's `src/utils/dropdown.js` owns only the grid-specific reopening state.
+Menu geometry, DOM mounting, keyboard interaction and common action styles are
+provided by ClientStack's sibling `ModularDropdown` library. The public module
+and stylesheet import it by relative URL; demos and the smoke test use the
+published asset layout. Develop in `src/` and deploy unchanged to
+`ClientStack/assets/modulargrid/`. Publish `assets/modulardropdown/` next to it.
+Do not add a second menu implementation.

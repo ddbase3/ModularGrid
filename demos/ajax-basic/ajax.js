@@ -7,7 +7,7 @@ import {
 	PagingPlugin,
 	ResetPlugin,
 	createClassicLayout
-} from '../../src/index.js';
+} from '../../../../assets/modulargrid/index.js';
 
 const adapter = new AjaxAdapter({
 	url: './data.json'

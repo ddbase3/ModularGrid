@@ -5,7 +5,7 @@ import {
 	InfoPlugin,
 	PagingPlugin,
 	createClassicLayout
-} from '../../src/index.js';
+} from '../../../../assets/modulargrid/index.js';
 
 const users = [
 	{ id: 1, name: 'Alice', role: 'Admin', city: 'Berlin' },

@@ -12,7 +12,7 @@ import {
 	SessionStoragePlugin,
 	SplitDetailViewPlugin,
 	ViewSwitcherPlugin
-} from '../../src/index.js';
+} from '../../../../assets/modulargrid/index.js';
 
 const data = [
 	{ id: 1, name: 'Alice', department: 'Sales', city: 'Berlin', status: 'Active', email: 'alice@example.com' },

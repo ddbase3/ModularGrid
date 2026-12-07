@@ -765,6 +765,51 @@ async function assertIconFiltersAndStableView() {
 	}
 }
 
+async function assertRowActionsAlignment(root) {
+	const gridStyles = document.querySelector('link[rel="stylesheet"]');
+	const dropdownStyles = document.createElement('link');
+	dropdownStyles.rel = 'stylesheet';
+	dropdownStyles.href = new URL('../../modulardropdown/styles/modulardropdown.css', gridStyles.href).href;
+	const hostStyles = document.createElement('style');
+	hostStyles.textContent = 'table td, table th { text-align: left; } table td details { display: block; margin: 0 4px; padding: 0 2px; } table td summary { margin: 0 3px; }';
+	const loaded = new Promise((resolve, reject) => {
+		dropdownStyles.addEventListener('load', resolve, { once: true });
+		dropdownStyles.addEventListener('error', reject, { once: true });
+	});
+	gridStyles.after(dropdownStyles);
+	try {
+		await loaded;
+		const triggers = Array.from(root.querySelectorAll('.mg-table .mg-row-actions-trigger'));
+		assert(triggers.some(trigger => trigger.closest('th')) && triggers.some(trigger => trigger.closest('td')), 'Row-actions alignment test includes header and data cells');
+		const assertAlignment = (context) => {
+			assert(triggers.every(trigger => {
+				const cell = trigger.closest('th, td');
+				const cellStyle = getComputedStyle(cell);
+				const right = cell.getBoundingClientRect().right - parseFloat(cellStyle.paddingRight) - parseFloat(cellStyle.borderRightWidth);
+				const rect = trigger.getBoundingClientRect();
+				return Math.abs(rect.right - right) <= 1;
+			}), `Row-action triggers stay right-aligned (${context})`);
+			assert(triggers.every(trigger => Math.abs(trigger.getBoundingClientRect().width - 14) <= 1
+				&& getComputedStyle(trigger, '::after').content === 'none'), `Row-action triggers stay compact (${context})`);
+		};
+		assertAlignment('shared dropdown CSS last');
+		for (const hostFirst of [true, false]) {
+			if (hostFirst) {
+				gridStyles.before(dropdownStyles, hostStyles);
+			}
+			else {
+				gridStyles.after(dropdownStyles, hostStyles);
+			}
+			await settleFrames(2);
+			assertAlignment(hostFirst ? 'shared and host CSS first' : 'shared and host CSS last');
+		}
+	}
+	finally {
+		dropdownStyles.remove();
+		hostStyles.remove();
+	}
+}
+
 async function assertCompactFloatingMenus() {
 	const root = document.createElement('div');
 	root.style.setProperty('--mg-table-max-height', '104px');
@@ -779,11 +824,15 @@ async function assertCompactFloatingMenus() {
 		plugins: [HeaderMenuPlugin, RowActionsPlugin],
 		pluginOptions: {
 			headerMenu: { showSortActions: true, showClearSortAction: true, showHideColumnAction: true },
-			rowActions: { items: ['edit', 'copy', 'delete', 'run', 'open', 'reload', 'enable', 'disable'].map(key => ({ key, label: key, onClick() { invoked = true; } })) }
+			rowActions: {
+				headerMenu: { enabled: true, items: [{ key: 'reload', label: 'Reload' }] },
+				items: ['edit', 'copy', 'delete', 'run', 'open', 'reload', 'enable', 'disable'].map(key => ({ key, label: key, onClick() { invoked = true; } }))
+			}
 		}
 	});
 	try {
 		await grid.init();
+		await assertRowActionsAlignment(root);
 		const scroll = root.querySelector('.mg-table-scroll');
 		const headerTrigger = root.querySelector('thead .mg-header-menu-trigger');
 		headerTrigger.click();

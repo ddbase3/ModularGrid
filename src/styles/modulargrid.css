@@ -1126,10 +1126,13 @@
 	font-weight: 600;
 }
 
-.mg-row-actions {
+/* Keep row actions independent of the shared dropdown stylesheet load order. */
+.mg-dropdown.mg-row-actions {
 	display: inline-flex;
 	justify-content: flex-end;
 	width: 100%;
+	margin: 0;
+	padding: 0;
 	position: relative;
 	z-index: 1;
 }
@@ -1165,7 +1168,7 @@
 	z-index: 2147483647;
 }
 
-.mg-row-actions-trigger,
+.mg-row-actions > .mg-row-actions-trigger,
 .mg-header-menu-trigger {
 	display: inline-flex;
 	align-items: flex-end;
@@ -1175,6 +1178,7 @@
 	min-width: 14px;
 	max-width: 14px;
 	flex: 0 0 14px;
+	margin: 0;
 	padding: 0;
 	border: 0;
 	background: transparent;
@@ -1191,7 +1195,7 @@
 	box-sizing: border-box;
 }
 
-.mg-row-actions-trigger::after {
+.mg-row-actions > .mg-row-actions-trigger::after {
 	content: none;
 }
 

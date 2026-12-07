@@ -420,6 +420,10 @@ Shared behavior belongs in the grid or its existing plugins, not copied into
 consumers; consistent configuration is the goal.
 
 RowActionsPlugin uses the same compact menu-action styling as HeaderMenuPlugin.
+Its three-dot triggers align at the right content edge of the header and data
+cells, independently of the shared dropdown and ordinary host stylesheet load
+order. The browser smoke test measures the rendered trigger positions with
+both stylesheet orders and checks that floating actions still work.
 The existing row action key determines common action icons; configure `icon`
 explicitly for domain actions (`false` omits it). Both menus use the existing
 floating dropdown implementation mounted outside the table scroll container.

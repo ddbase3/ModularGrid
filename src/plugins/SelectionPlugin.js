@@ -54,7 +54,7 @@ function getSelectionState(context) {
 }
 
 function getRowId(row, options) {
-	if (!row || typeof row !== 'object') {
+	if (!row || typeof row !== 'object' || (typeof options.isSelectable === 'function' && options.isSelectable(row) === false)) {
 		return null;
 	}
 
@@ -142,7 +142,7 @@ function isRowSelected(context, row, options) {
 	return getSelectedRowIds(context).some((selectedId) => selectedId === rowId);
 }
 
-function createHeaderCheckbox(grid, context, options) {
+function updateHeaderCheckbox(input, grid, context, options) {
 	const prepared = grid.getPreparedRows();
 	const visibleRows = prepared.rows;
 	const visibleIds = visibleRows
@@ -154,14 +154,20 @@ function createHeaderCheckbox(grid, context, options) {
 	const allSelected = visibleIds.length > 0 && selectedVisibleCount === visibleIds.length;
 	const someSelected = selectedVisibleCount > 0 && !allSelected;
 
+	input.checked = allSelected;
+	input.disabled = visibleIds.length === 0;
+	input.indeterminate = someSelected;
+	input.setAttribute('aria-label', options.selectPageLabel);
+	input.setAttribute('aria-checked', someSelected ? 'mixed' : (allSelected ? 'true' : 'false'));
+}
+
+function createHeaderCheckbox(grid, context, options) {
 	const wrapper = document.createElement('label');
 	wrapper.className = 'mg-selection-toggle';
-
 	const input = document.createElement('input');
 	input.type = 'checkbox';
-	input.checked = allSelected;
-	input.indeterminate = someSelected;
-	input.setAttribute('aria-checked', someSelected ? 'mixed' : (allSelected ? 'true' : 'false'));
+	updateHeaderCheckbox(input, grid, context, options);
+	context.selectionHeaderInput = input;
 
 	input.addEventListener('click', (event) => {
 		event.stopPropagation();
@@ -182,12 +188,15 @@ function createHeaderCheckbox(grid, context, options) {
 }
 
 function createRowCheckbox(row, context, options) {
+	if (getRowId(row, options) === null) return null;
+
 	const wrapper = document.createElement('label');
 	wrapper.className = 'mg-selection-toggle';
 
 	const input = document.createElement('input');
 	input.type = 'checkbox';
 	input.checked = isRowSelected(context, row, options);
+	input.setAttribute('aria-label', typeof options.rowLabel === 'function' ? options.rowLabel(row) : `${options.selectedLabel}: ${getRowId(row, options) ?? ''}`);
 
 	input.addEventListener('click', (event) => {
 		event.stopPropagation();
@@ -220,6 +229,18 @@ export const SelectionPlugin = {
 				}
 			});
 		}
+
+		// TableView can retain its header while replacing or appending body rows.
+		// Keep the existing checkbox in sync with the authoritative selection and loaded rows.
+		context.selectionHeaderUnsubscribe = context.events.on('state:changed', () => {
+			const input = context.selectionHeaderInput;
+			if (input?.isConnected) updateHeaderCheckbox(input, context.grid, context, resolveOptions(context));
+		});
+	},
+
+	destroy(context) {
+		context.selectionHeaderUnsubscribe?.();
+		context.selectionHeaderInput = null;
 	},
 
 	commands: {

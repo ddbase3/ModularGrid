@@ -199,8 +199,28 @@ function createMenu(row, context, options) {
 	const list = document.createElement('div');
 	list.className = 'mg-row-actions-list';
 
+	let group = null;
+	let section = null;
+	const grouped = actions.some(action => typeof action.group === 'string' && action.group !== '');
 	actions.forEach((action) => {
-		list.appendChild(createMenuButton(action, row, context, details));
+		if (!grouped) {
+			list.appendChild(createMenuButton(action, row, context, details));
+			return;
+		}
+		const nextGroup = action.group || '';
+		if (!section || nextGroup !== group) {
+			if (section) {
+				const divider = document.createElement('div');
+				divider.className = 'mg-menu-section-divider';
+				divider.setAttribute('role', 'separator');
+				list.appendChild(divider);
+			}
+			section = document.createElement('div');
+			section.className = 'mg-row-actions-section';
+			list.appendChild(section);
+			group = nextGroup;
+		}
+		section.appendChild(createMenuButton(action, row, context, details));
 	});
 
 	menu.appendChild(list);

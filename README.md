@@ -107,8 +107,9 @@ stylesheet orders, including the detached dropdown sizing after opening.
 ## Zone layout and spacing
 
 Zones are frameless horizontal flex rows with zero padding and an 8px gap.
-The stack uses the same 8px gap between successive zones and between a zone
-and the view. Native control margins from host stylesheets are reset inside
+The stack uses a 10px vertical gap between successive zones and between a zone
+and the view. Horizontal gaps and the gap between controls within a zone
+remain 8px. Native control margins from host stylesheets are reset inside
 layout zones, so the measured gap between visible controls is also 8px.
 Filter captions belong inside their controls: text/search/number fields use
 a descriptive placeholder and an accessible name; select options must be
@@ -118,6 +119,20 @@ Checkboxes and radio choices retain visible associated captions. At narrow
 widths complete control groups may wrap as units, never into a vertical
 label/field layout. Empty zones are hidden.
 Keep domain-specific control sizes in the consumer, not copies of zone CSS.
+
+Ordinary framed action buttons and selects use the same very light `#f8f9fa`
+background as the selection frame. Their hover background is `#f1f3f5` for
+ordinary enabled controls. Text/search/number/date input frames and native
+select option/optgroup backgrounds remain white, including when a select is
+hovered or open. Native popup highlighting remains browser/OS controlled;
+do not replace the native select just to style it. Preserve keyboard focus,
+disabled states, the blue creation action and green Export variant, transparent
+inner selection actions and specialized table/menu controls. Use the existing
+shared stylesheet; do not add consumer color overrides. Export follows the
+framed selection control in the normal inline-start toolbar flow, without a
+spacer or automatic margin. Its popup prefers alignment to the trigger's left
+edge (`preferredAlign: 'start'`) and opens downward when space permits, using
+the existing viewport collision handling.
 
 Use a single zone below the view for record information, action messages and
 paging. Configure all contributions for the same zone, with ordered positions.
@@ -397,8 +412,10 @@ Use these in layout contributions; do not create another button, icon font,
 external asset request or click handler just to display an icon. The bundled
 SVG paths are taken from ClientStack's Bootstrap Icons (MIT license).
 
-Standard header menus have a title, headings for data sorting and column
+Standard header menus begin directly with headings for data sorting and column
 arrangement, compact icon-and-label actions and separators between groups.
+Do not render a redundant generic Column menu title. Retain the translated
+column-specific accessible name on the menu trigger.
 Keep the existing per-column sort options and grid commands. Clear sort follows
 the sort actions; hide follows arrangement. The rightmost visibility menu uses
 `ColumnVisibilityPlugin` with `zone: ''` and `RowActionsPlugin`'s `headerMenu`

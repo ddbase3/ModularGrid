@@ -931,7 +931,7 @@ async function assertStandardZones() {
 			return style.flexDirection === 'row' && style.alignItems === 'center' && style.gap === '8px' && ['Top', 'Right', 'Bottom', 'Left'].every(side => style[`padding${side}`] === '0px' && style[`border${side}Width`] === '0px');
 		}), 'All zones are horizontal and frameless without extra padding');
 		const rect = element => element.getBoundingClientRect();
-		assert(Math.abs(rect(zone('filters')).top - rect(zone('toolbar')).bottom - 8) < 0.1 && Math.abs(rect(root.querySelector('.mg-view')).top - rect(zone('filters')).bottom - 8) < 0.1 && Math.abs(rect(footer).top - rect(root.querySelector('.mg-view')).bottom - 8) < 0.1, 'Zone-to-zone and zone-to-view gaps are all eight pixels');
+		assert(Math.abs(rect(zone('filters')).top - rect(zone('toolbar')).bottom - 10) < 0.1 && Math.abs(rect(root.querySelector('.mg-view')).top - rect(zone('filters')).bottom - 10) < 0.1 && Math.abs(rect(footer).top - rect(root.querySelector('.mg-view')).bottom - 10) < 0.1, 'Vertical zone-to-zone and zone-to-view gaps are all ten pixels');
 		const hostStyle = document.createElement('style');
 		hostStyle.textContent = 'input[type="text"], select, button { margin: .2em 0; }';
 		document.head.appendChild(hostStyle);
@@ -939,7 +939,7 @@ async function assertStandardZones() {
 			const controlBounds = zoneName => [...zone(zoneName).querySelectorAll('input, select, button')].map(rect);
 			const toolbar = controlBounds('toolbar');
 			const filters = controlBounds('filters');
-			assert(Math.abs(Math.min(...filters.map(r => r.top)) - Math.max(...toolbar.map(r => r.bottom)) - 8) < 0.1 && Math.abs(rect(root.querySelector('.mg-table')).top - Math.max(...filters.map(r => r.bottom)) - 8) < 0.1, 'Visible control-to-control and control-to-table gaps stay equal under host form margins');
+			assert(Math.abs(Math.min(...filters.map(r => r.top)) - Math.max(...toolbar.map(r => r.bottom)) - 10) < 0.1 && Math.abs(rect(root.querySelector('.mg-table')).top - Math.max(...filters.map(r => r.bottom)) - 10) < 0.1, 'Visible vertical control-to-control and control-to-table gaps stay ten pixels under host form margins');
 			assert(root.querySelector('.mg-label') === null && zone('filters').querySelector('input').placeholder === 'Name' && zone('filters').querySelector('input').getAttribute('aria-label') === 'Name', 'Text filter caption is inside the field and accessible');
 		} finally {
 			hostStyle.remove();
@@ -1328,7 +1328,10 @@ try {
 			&& style.paddingTop === '0px' && style.paddingBottom === '0px' && style.flexDirection === 'row' && style.alignItems === 'center'
 			&& ['Top', 'Right', 'Bottom', 'Left'].every((side) => style[`border${side}Width`] === '0px');
 	}), 'Grid zones are horizontal with no padding or frame');
-	assert(getComputedStyle(layoutRoot).rowGap === '8px', 'Grid stack retains an 8px gap between zones and view');
+	assert(getComputedStyle(layoutRoot).rowGap === '10px', 'Grid stack uses a 10px vertical gap between zones and view');
+	assert(visibleZones.every(zone => getComputedStyle(zone).columnGap === '8px'), 'Grid controls retain the 8px horizontal gap');
+	const visibleLayoutChildren = Array.from(layoutRoot.children).filter(node => node.getBoundingClientRect().height > 0);
+	assert(visibleLayoutChildren.slice(1).every((node, i) => Math.abs(node.getBoundingClientRect().top - visibleLayoutChildren[i].getBoundingClientRect().bottom - 10) < 1), 'Actual visible layout children are vertically separated by 10px');
 	const emptyZone = document.createElement('div');
 	emptyZone.className = 'mg-zone smoke-empty-zone';
 	emptyZone.dataset.zone = 'smokeEmpty';
@@ -1512,6 +1515,34 @@ try {
 	assert(document.querySelectorAll('#test-grid .mg-view-switcher button').length >= 3, 'View switcher renders available views');
 	assert(document.querySelectorAll('#test-grid .mg-summary-item').length === 2, 'Summary plugin renders configured metrics');
 	assert(document.querySelectorAll('#test-grid .mg-export-button').length === 1, 'Export plugin renders configured export button');
+	const paletteRoot = document.querySelector('#test-grid');
+	const paletteSearch = paletteRoot.querySelector('input[type="search"].mg-input');
+	const paletteSelect = paletteRoot.querySelector('.mg-filter-group select.mg-select');
+	const paletteButton = paletteRoot.querySelector('.mg-view-switcher button.mg-button');
+	const paletteExport = paletteRoot.querySelector('.mg-export-button');
+	const paletteGridStyles = document.querySelector('link[rel="stylesheet"]');
+	const paletteHostStyle = document.createElement('style');
+	paletteHostStyle.textContent = 'button, select, option { background: #dce5ec; }';
+	const paletteHostButton = document.createElement('button');
+	const paletteHostSelect = document.createElement('select');
+	paletteHostSelect.append(new Option('Host option', 'host'));
+	document.body.append(paletteHostButton, paletteHostSelect);
+	try {
+		for (const hostFirst of [true, false]) {
+			if (hostFirst) paletteGridStyles.before(paletteHostStyle);
+			else paletteGridStyles.after(paletteHostStyle);
+			const order = hostFirst ? 'host CSS first' : 'host CSS last';
+			assert(getComputedStyle(paletteSearch).backgroundColor === 'rgb(255, 255, 255)', `Search stays white (${order})`);
+			assert(getComputedStyle(paletteSelect).backgroundColor === 'rgb(248, 249, 250)' && getComputedStyle(paletteButton).backgroundColor === 'rgb(248, 249, 250)', `Neutral selects and ordinary buttons share the selection palette (${order})`);
+			assert(Array.from(paletteSelect.options).every(option => getComputedStyle(option).backgroundColor === 'rgb(255, 255, 255)' && getComputedStyle(option).color === 'rgb(34, 34, 34)'), `Native option backgrounds remain white (${order})`);
+			assert(getComputedStyle(paletteExport).backgroundColor === 'rgb(25, 135, 84)' && getComputedStyle(paletteExport.closest('details')).marginInlineStart === '0px', `Export stays green and follows normal toolbar flow (${order})`);
+			assert([paletteHostButton, paletteHostSelect, paletteHostSelect.options[0]].every(element => getComputedStyle(element).backgroundColor === 'rgb(220, 229, 236)'), `Unrelated host controls keep their own surface (${order})`);
+		}
+	} finally {
+		paletteHostStyle.remove();
+		paletteHostButton.remove();
+		paletteHostSelect.remove();
+	}
 	assert(document.querySelectorAll('#test-grid .mg-header-menu-trigger').length >= 1, 'Header menu renders in data headers');
 	assert(document.querySelectorAll('#test-grid .mg-filter-group').length === 1, 'Filters plugin renders configured filter control');
 
@@ -1606,7 +1637,7 @@ try {
 	const clearSortIndex = headerActionKeys.indexOf('clear-sort');
 	assert(clearSortIndex === personSortActions.length, 'Clear sort immediately follows all data sort actions');
 	assert(headerActionKeys.slice(clearSortIndex + 1).every(key => !key.startsWith('sort-')), 'Column arrangement follows the entire data sort section');
-	assert(personHeaderMenu.querySelector('.mg-header-menu-title')?.textContent === 'Column menu', 'Header menu displays its title');
+	assert(!personHeaderMenu.querySelector('.mg-header-menu-title') && personHeaderMenuTrigger.getAttribute('aria-label')?.startsWith('Column menu:'), 'Header menu has no redundant title and retains its accessible trigger name');
 	assert(personHeaderMenu.querySelector('[data-mg-menu-group="sort"] .mg-header-menu-section-title')?.textContent === 'Data sorting' && personHeaderMenu.querySelector('[data-mg-menu-group="arrangement"] .mg-header-menu-section-title')?.textContent === 'Column arrangement', 'Header menu has visible sorting and arrangement section headings');
 	assert([...personHeaderMenu.querySelectorAll('.mg-header-menu-action')].every(button => button.querySelector('svg.mg-icon[aria-hidden="true"] path') && getComputedStyle(button).marginTop === '0px' && button.getBoundingClientRect().height >= 24 && button.getBoundingClientRect().height <= 32), 'Standard header actions have Bootstrap icons and compact independent button geometry');
 	const menuTriggers = [personHeaderMenuTrigger, document.querySelector('#test-grid thead .mg-row-actions-trigger'), document.querySelector('#test-grid tbody .mg-row-actions-trigger')];
@@ -1872,6 +1903,13 @@ try {
 
 	const exportRunButton = getOpenGenericDropdown()?.querySelector('.mg-export-run-button');
 	assert(!!exportRunButton, 'Export actions are accessible in the floating menu');
+	const exportMenu = exportRunButton.closest('.mg-export-menu');
+	const exportTriggerRect = exportButton.getBoundingClientRect();
+	const exportMenuRect = exportMenu.getBoundingClientRect();
+	const exportStartSpace = window.innerWidth - 8 - exportTriggerRect.left;
+	const exportEndSpace = exportTriggerRect.right - 8;
+	const exportAlign = exportMenuRect.width > exportStartSpace && exportEndSpace > exportStartSpace ? 'end' : 'start';
+	assert(exportMenu.dataset.mgDropdownAlign === exportAlign, 'Export prefers start alignment and flips only for available viewport space');
 	dispatchClick(exportRunButton);
 	await settleFrames(2);
 
@@ -2153,6 +2191,8 @@ try {
 	await settleFrames(2);
 
 	assert(infiniteGrid.getState().selection.selectedRowIds.length === 1, 'Infinite scroll selection stores the selected row before loading more');
+	const partialSelectionHeader = document.querySelector('#infinite-grid thead .mg-selection-toggle input');
+	assert(partialSelectionHeader?.indeterminate === true && partialSelectionHeader?.getAttribute('aria-checked') === 'mixed', 'Selecting one row synchronizes the retained header checkbox');
 
 	infiniteGrid.execute('moveColumn', {
 		fromKey: 'text',
@@ -2176,6 +2216,8 @@ try {
 	const clearedCheckboxWhileLoadingMore = document.querySelector('#infinite-grid tbody tr.mg-row input[type="checkbox"]');
 	assert(infiniteGrid.getState().selection.selectedRowIds.length === 0, 'Clear selection resets infinite scroll selection state while loading more');
 	assert(clearedCheckboxWhileLoadingMore?.checked === false, 'Clear selection rerenders infinite scroll checkboxes while loading more');
+	const headerCheckboxWhileLoadingMore = document.querySelector('#infinite-grid thead .mg-selection-toggle input');
+	assert(headerCheckboxWhileLoadingMore?.checked === false && headerCheckboxWhileLoadingMore?.indeterminate === false && headerCheckboxWhileLoadingMore?.getAttribute('aria-checked') === 'false', 'Clear selection synchronizes retained header checkbox while loading more');
 
 	if (typeof releaseInfiniteResponse === 'function') {
 		releaseInfiniteResponse();

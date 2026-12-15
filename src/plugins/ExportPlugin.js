@@ -16,7 +16,7 @@ function resolveOptions(context) {
 		fields: [],
 		defaultFields: [],
 		onExport: null,
-		preferredAlign: 'end',
+		preferredAlign: 'start',
 		stateKey: 'export',
 		...configured,
 		labels: {

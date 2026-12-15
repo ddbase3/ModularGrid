@@ -96,8 +96,34 @@ function resolveItems(context, options) {
 		.filter(Boolean);
 }
 
+// Feedback belongs to this instance and never alters the selection or the data.
+function clearFeedback(context) {
+	for (const state of context.bulkFeedback.items.values()) window.clearTimeout(state.timer);
+	context.bulkFeedback.items.clear();
+}
+
+function paintFeedback(state) {
+	const button = state.button;
+	if (!button?.isConnected) return;
+	const action = state.action;
+	button.textContent = state.confirmed ? action.successLabel : action.label;
+	if (action.icon) addControlIcon(button, state.confirmed ? 'check-lg' : action.icon);
+	button.style.minWidth = state.width ? `${state.width}px` : '';
+	button.setAttribute('aria-disabled', String(state.pending));
+	button.classList.toggle('mg-bulk-action-confirmed', state.confirmed);
+}
+
 export const BulkActionsPlugin = {
 	name: 'bulkActions',
+
+	install(context) {
+		context.bulkFeedback = { items: new Map(), selection: '', destroyed: false };
+	},
+
+	destroy(context) {
+		context.bulkFeedback.destroyed = true;
+		clearFeedback(context);
+	},
 
 	commands: {
 		runBulkAction(context, payload = {}) {
@@ -111,7 +137,18 @@ export const BulkActionsPlugin = {
 			const actionContext = buildActionContext(context, action, options);
 
 			if (typeof action.onClick === 'function') {
-				action.onClick(actionContext);
+				if (typeof payload.onResult === 'function') {
+					try {
+						Promise.resolve(action.onClick(actionContext)).then(
+							result => payload.onResult(result === true),
+							() => payload.onResult(false)
+						);
+					} catch (error) {
+						payload.onResult(false);
+					}
+				} else {
+					action.onClick(actionContext);
+				}
 			}
 
 			if (typeof action.command === 'string') {
@@ -143,14 +180,23 @@ export const BulkActionsPlugin = {
 				render() {
 					const selectedRowIds = getSelectionState(context).selectedRowIds;
 					const selectedRows = getSelectedRows(context, options);
-					const items = resolveItems(context, options);
+					const feedback = context.bulkFeedback;
+					const signature = JSON.stringify(selectedRowIds);
+					if (feedback.selection !== signature) {
+						clearFeedback(context);
+						feedback.selection = signature;
+					}
+					const items = selectedRowIds.length > 0 ? resolveItems(context, options) : [];
+
+					if (options.showSelectedCount === false && items.length === 0) return null;
 
 					const wrapper = document.createElement('div');
-					wrapper.className = 'mg-inline-buttons mg-bulk-actions';
+					wrapper.className = 'mg-bulk-actions';
 
 					if (options.showSelectedCount !== false) {
 						const label = document.createElement('span');
 						label.className = 'mg-bulk-actions-label';
+						label.setAttribute('role', 'status');
 
 						if (selectedRowIds.length === 0) {
 							label.textContent = options.emptyText;
@@ -168,12 +214,52 @@ export const BulkActionsPlugin = {
 						button.className = 'mg-button mg-bulk-action-button';
 						button.textContent = action.label;
 						if (action.icon) addControlIcon(button, action.icon);
-						button.disabled = action.disabled === true || selectedRows.length === 0;
+						const needsLoadedRows = action.command !== 'clearSelection' && action.requiresLoadedRows !== false;
+						button.disabled = action.disabled === true || (needsLoadedRows ? selectedRows.length === 0 : selectedRowIds.length === 0);
 
+						button.dataset.mgFocusKey = 'bulk-action-' + action.key;
+						if (action.successLabel) {
+							button.setAttribute('aria-live', 'polite');
+							const active = feedback.items.get(action.key);
+							if (active) {
+								active.button = button;
+								// The new node is not connected until the contribution is mounted.
+								button.textContent = active.confirmed ? action.successLabel : action.label;
+								if (action.icon) addControlIcon(button, active.confirmed ? 'check-lg' : action.icon);
+								button.style.minWidth = `${active.width}px`;
+								button.setAttribute('aria-disabled', String(active.pending));
+								button.classList.toggle('mg-bulk-action-confirmed', active.confirmed);
+							}
+						}
 						button.addEventListener('click', () => {
-							context.execute('runBulkAction', {
-								action
-							});
+							if (!action.successLabel) {
+								context.execute('runBulkAction', { action });
+								return;
+							}
+							const previous = feedback.items.get(action.key);
+							if (previous?.pending) return;
+							window.clearTimeout(previous?.timer);
+							const state = { action, button, width: button.getBoundingClientRect().width, pending: true, confirmed: false, timer: null };
+							feedback.items.set(action.key, state);
+							paintFeedback(state);
+							context.execute('runBulkAction', { action, onResult(success) {
+								if (feedback.destroyed || feedback.items.get(action.key) !== state) return;
+								state.pending = false;
+								state.confirmed = success;
+								paintFeedback(state);
+								if (!success) {
+									feedback.items.delete(action.key);
+									state.button.style.minWidth = '';
+									return;
+								}
+								state.timer = window.setTimeout(() => {
+									if (feedback.items.get(action.key) !== state) return;
+									feedback.items.delete(action.key);
+									state.confirmed = false;
+									state.width = 0;
+									paintFeedback(state);
+								}, 2000);
+							} });
 						});
 
 						wrapper.appendChild(button);

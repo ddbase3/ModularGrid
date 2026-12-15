@@ -514,9 +514,6 @@ function renderHeaderMenu(column, grid, context, options) {
 	summary.setAttribute('aria-label', `${context.getString('columnMenu')}: ${column.label || column.key}`);
 	summary.dataset.mgFocusKey = `column-menu-${encodeURIComponent(column.key)}`;
 
-	const title = createElement('div', 'mg-header-menu-title');
-	title.textContent = context.getString('columnMenu');
-	menu.appendChild(title);
 	const groupLabels = {
 		sort: context.getString('dataSort'),
 		arrangement: context.getString('columnArrangement')
@@ -582,6 +579,11 @@ function renderHeaderMenu(column, grid, context, options) {
 
 		const group = item.group || 'custom';
 		if (group !== currentGroup || !section) {
+			if (section) {
+				const divider = createElement('div', 'mg-menu-section-divider');
+				divider.setAttribute('role', 'separator');
+				menu.appendChild(divider);
+			}
 			section = createElement('div', 'mg-header-menu-section');
 			section.dataset.mgMenuGroup = group;
 			if (groupLabels[group]) {

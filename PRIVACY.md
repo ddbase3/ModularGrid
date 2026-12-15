@@ -16,3 +16,7 @@ They do not change export scopes, recipients, storage, requests or permissions.
 The lighter control/option surfaces, vertical layout gap and preferred Export
 popup alignment retain native select behavior and the same export operations.
 No data processing or authorization changes.
+
+Grid visibility hardening is presentation-only. It preserves the existing
+selection state, export operations and authorized data flow. No additional
+data processing, network requests, recipients, persistence or access grants.

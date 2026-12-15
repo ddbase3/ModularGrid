@@ -118,6 +118,18 @@ single-input custom controls share a single border with their inline caption.
 Checkboxes and radio choices retain visible associated captions. At narrow
 widths complete control groups may wrap as units, never into a vertical
 label/field layout. Empty zones are hidden.
+
+Embedded hosts can override the native presentation of the HTML `hidden`
+attribute with their own display rules. The shared stylesheet protects the
+explicit hidden state inside grid layouts and the body-mounted Export menu,
+as well as empty zones, empty action status and the idle infinite-scroll
+indicator. Use the existing visibility state at the component owner. The
+selection frame contains no action-button DOM nodes when no records are
+selected; host CSS must not be used to hide a second set of inactive actions.
+A disabled action for a nonempty selection remains visible. Decorative
+`aria-hidden` icons, native `hidden="until-found"` and unrelated host controls
+are not affected by the hiding rules. The browser smoke test exercises host
+visibility conflicts in both stylesheet orders.
 Keep domain-specific control sizes in the consumer, not copies of zone CSS.
 
 Ordinary framed action buttons and selects use the same very light `#f8f9fa`

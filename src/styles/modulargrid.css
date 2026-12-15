@@ -1,6 +1,15 @@
 /* Shared dropdowns are published alongside ModularGrid. */
 @import url("../../modulardropdown/styles/modulardropdown.css");
 
+/* Preserve explicit hidden states against embedded host display declarations.
+ * Include the body-mounted Export menu; other dropdown roots are owned by
+ * ModularDropdown. Do not hide disabled actions or decorative aria-hidden icons.
+ * The native until-found state keeps its own browser reveal behavior. */
+:is(.mg-layout-root, .mg-layout-stack, .mg-layout-row, .mg-zone[data-zone], .mg-view[data-view], .mg-bulk-actions, .mg-export-menu)[hidden]:not([hidden="until-found" i]),
+:is(.mg-layout-root, .mg-layout-stack, .mg-layout-row, .mg-zone[data-zone], .mg-view[data-view], .mg-bulk-actions, .mg-export-menu) [hidden]:not([hidden="until-found" i]) {
+	display: none !important;
+}
+
 /* Keep layout defaults inside the grid. */
 :where(.mg-layout-stack, .mg-layout-row, .mg-zone, .mg-view),
 :where(.mg-layout-stack, .mg-layout-row, .mg-zone, .mg-view) * {
@@ -174,7 +183,7 @@
 }
 
 .mg-zone[data-zone]:empty {
-	display: none;
+	display: none !important;
 }
 
 .mg-control-group {
@@ -1005,8 +1014,8 @@
 	color: #222;
 }
 
-.mg-action-status:empty {
-	display: none;
+.mg-zone[data-zone] .mg-action-status:empty {
+	display: none !important;
 }
 
 .mg-checkbox-list {
@@ -1879,8 +1888,8 @@
 	z-index: 5;
 }
 
-.mg-infinite-loader-hidden {
-	display: none;
+.mg-view[data-view] .mg-infinite-loader.mg-infinite-loader-hidden {
+	display: none !important;
 }
 
 .mg-infinite-loader-dots {

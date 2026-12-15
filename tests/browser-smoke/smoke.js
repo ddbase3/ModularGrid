@@ -959,6 +959,123 @@ async function assertStandardZones() {
 	host.remove();
 }
 
+// Host CSS can override the native hidden presentation, but not the grid's
+// selection state. Exercise the actual plugin DOM in both stylesheet orders.
+async function assertHostVisibilityIsolation() {
+	const host = document.createElement('div');
+	host.className = 'mg-test-embedded-host';
+	const root = document.createElement('div');
+	const status = document.createElement('span');
+	const outside = document.createElement('button');
+	outside.type = 'button';
+	outside.textContent = 'Host control';
+	outside.hidden = true;
+	host.append(root, status, outside);
+	document.body.appendChild(host);
+	const gridStyles = document.querySelector('link[rel="stylesheet"]');
+	const hostStyles = document.createElement('style');
+	hostStyles.textContent = `
+		[hidden] { display: block !important; }
+		.mg-test-embedded-host :is(div, span):empty { display: block !important; }
+		.mg-test-embedded-host .mg-infinite-loader { display: flex !important; }
+		.mg-test-embedded-host button { display: inline-flex; }
+	`;
+	const rows = Array.from({ length: 51 }, (_, index) => ({ id: index + 1, name: `Record ${index + 1}` }));
+	let copies = 0;
+	let exports = 0;
+	let releasePage = null;
+	const grid = new ModularGrid(root, {
+		layout: { type: 'stack', children: [
+			{ type: 'zone', key: 'toolbar' }, { type: 'zone', key: 'empty' },
+			{ type: 'view', key: 'main', className: 'mg-admin-table-view' },
+			{ type: 'zone', key: 'footerInfo' }
+		] },
+		dataMode: 'server',
+		features: { paging: false },
+		pageSize: 50,
+		adapter: { async load({ page, pageSize }) {
+			if (page === 2) await new Promise(resolve => { releasePage = resolve; });
+			return { rows: rows.slice((page - 1) * pageSize, page * pageSize), total: rows.length };
+		} },
+		columns: [{ key: 'name', label: 'Name' }],
+		plugins: [SelectionPlugin, BulkActionsPlugin, ExportPlugin, ActionStatusPlugin, InfiniteScrollPlugin],
+		pluginOptions: {
+			selection: { showSummary: false },
+			bulkActions: { zone: 'toolbar', order: 30, items: [
+				{ key: 'copy', label: 'Copy selection', icon: 'copy', successLabel: 'Copied', requiresLoadedRows: false, onClick() { copies += 1; return true; } },
+				{ key: 'clear', label: 'Clear selection', command: 'clearSelection' },
+				{ key: 'temporarily-disabled', label: 'Unavailable action', disabled: true }
+			] },
+			export: { zone: 'toolbar', order: 100, exporters: [{ name: 'json', label: 'JSON' }], scopes: [{ key: 'selected', label: 'Selection' }], fields: [{ key: 'name', label: 'Name' }], defaultFields: ['name'], defaultScope: 'selected', onExport() { exports += 1; } },
+			actionStatus: { element: status },
+			infiniteScroll: { pageSize: 50, autoFill: false }
+		}
+	});
+	const hidden = element => element && getComputedStyle(element).display === 'none' && element.getClientRects().length === 0;
+	const frame = () => root.querySelector('.mg-bulk-actions');
+	const copyButton = () => frame().querySelector('[data-mg-focus-key="bulk-action-copy"]');
+	const emptySelection = () => grid.getState().selection.selectedRowIds.length === 0 && frame().querySelector('button') === null && frame().querySelector('[role="status"]').textContent === 'No selection';
+	try {
+		await grid.init();
+		await settleFrames(3);
+		for (const hostFirst of [true, false]) {
+			if (hostFirst) gridStyles.before(hostStyles);
+			else gridStyles.after(hostStyles);
+			const order = hostFirst ? 'host CSS first' : 'host CSS last';
+			assert(emptySelection(), `Empty selection contains no action DOM nodes (${order})`);
+			assert(hidden(root.querySelector('[data-zone="empty"]')) && hidden(status), `Empty zones and action status stay hidden (${order})`);
+			assert(hidden(root.querySelector('.mg-infinite-loader')), `Idle infinite-scroll indicator stays hidden (${order})`);
+			assert(!hidden(outside), `Grid visibility styles do not change host controls outside the grid (${order})`);
+			root.querySelector('tbody .mg-selection-toggle input').click();
+			await settleFrames(2);
+			assert(frame().querySelectorAll('button').length === 3 && !hidden(copyButton()), `Selected rows expose the applicable actions (${order})`);
+			assert(frame().querySelector('button:disabled') && !hidden(frame().querySelector('button:disabled')), `A temporarily disabled action is not mistaken for an absent selection (${order})`);
+			const button = copyButton();
+			button.hidden = true;
+			assert(hidden(button), `An explicitly hidden grid action cannot be resurrected by host display styles (${order})`);
+			button.hidden = false;
+			assert(!hidden(button) && button.querySelector('svg[aria-hidden="true"]').getClientRects().length > 0, `Unhiding restores the action and decorative icon (${order})`);
+			button.focus();
+			button.click();
+			await settleFrames(2);
+			assert(copyButton().textContent === 'Copied' && document.activeElement === copyButton(), `Copy confirmation and focus remain intact (${order})`);
+			await openDetailsMenu(root.querySelector('.mg-export-button'));
+			const menu = getOpenGenericDropdown();
+			const panels = [...menu.querySelectorAll('.mg-export-panel')];
+			assert(panels.length === 3 && panels.filter(panel => !hidden(panel)).length === 1 && panels.filter(panel => panel.hidden).every(hidden), `Inactive body-mounted Export panels remain hidden (${order})`);
+			assert(hidden(menu.querySelector('.mg-export-status')), `Empty Export status stays hidden (${order})`);
+			for (const tab of menu.querySelectorAll('.mg-export-tab')) {
+				tab.click();
+				assert(panels.filter(panel => !hidden(panel)).length === 1 && panels.filter(panel => panel.hidden).every(hidden), `Export tab switching reveals only the active panel (${order})`);
+			}
+			menu.querySelector('.mg-export-run-button').click();
+			await settleFrames(2);
+			frame().querySelector('[data-mg-focus-key="bulk-action-clear"]').click();
+			await settleFrames(2);
+			assert(emptySelection(), `Clear selection removes all action nodes again (${order})`);
+			assert(root.querySelector('thead .mg-selection-toggle input').getAttribute('aria-checked') === 'false', `Header checkbox is clear (${order})`);
+			status.textContent = 'Updated';
+			assert(!hidden(status), `A nonempty action status remains visible (${order})`);
+			status.textContent = '';
+			assert(hidden(status), `Clearing action status removes its layout box (${order})`);
+		}
+		assert(copies === 2 && exports === 2, 'Host style hardening preserves copy and file export callbacks');
+		const scroll = root.querySelector('.mg-table-scroll');
+		scroll.scrollTop = scroll.scrollHeight;
+		scroll.dispatchEvent(new Event('scroll'));
+		await waitFor(() => releasePage, 8);
+		assert(typeof releasePage === 'function' && !hidden(root.querySelector('.mg-infinite-loader')), 'The real pending infinite-scroll indicator remains visible');
+		releasePage();
+		await settleFrames(5);
+		assert(grid.getState().data.rows.length === rows.length && hidden(root.querySelector('.mg-infinite-loader')), 'Completed append hides the loading indicator again');
+	} finally {
+		releasePage?.();
+		grid.destroy();
+		hostStyles.remove();
+		host.remove();
+	}
+}
+
 async function assertStoredColumnPreferences() {
 	const root = document.createElement('div');
 	document.body.appendChild(root);
@@ -994,6 +1111,7 @@ try {
 	await assertAutoRefresh();
 	await assertStoredColumnPreferences();
 	await assertStandardZones();
+	await assertHostVisibilityIsolation();
 	await assertIconFiltersAndStableView();
 	await assertCompactFloatingMenus();
 	await assertInlineFilterCaptions();

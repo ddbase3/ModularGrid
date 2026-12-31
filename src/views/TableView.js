@@ -2,6 +2,7 @@ import { appendContent, clearElement, createElement } from '../utils/dom.js';
 import {
 	createRowDetailContent,
 	getActiveDetailStateSignature,
+	getActiveDetailRowId,
 	getRowDetailRowId,
 	isDetailRowActive,
 	resolveRowDetailOptions
@@ -656,7 +657,7 @@ function applyRowDetailPresentationClasses(detailWrapper, presentation) {
 	detailWrapper.classList.add(`mg-row-detail-${status}`);
 }
 
-function appendDataRow(tbody, row, grid, viewModel, renderColumns, rowDetailOptions, tableOptions, rowNumber) {
+function appendDataRow(tbody, row, grid, viewModel, renderColumns, rowDetailOptions, tableOptions, rowNumber, retainedDetail = null) {
 	const rowId = getRowDetailRowId(row, rowDetailOptions);
 	const canToggleDetail = rowDetailOptions.enabled !== false && rowDetailOptions.renderInTable !== false && rowDetailOptions.toggleOnRowClick !== false && rowId !== null;
 	const isActiveDetailRow = rowDetailOptions.enabled !== false && rowDetailOptions.renderInTable !== false && isDetailRowActive(row, grid, rowDetailOptions);
@@ -693,6 +694,19 @@ function appendDataRow(tbody, row, grid, viewModel, renderColumns, rowDetailOpti
 		});
 	}
 
+	if (canToggleDetail) {
+		// The existing row-click action is also keyboard-operable; no extra expander.
+		tr.tabIndex = 0;
+		tr.dataset.mgFocusKey = 'row-detail-' + encodeURIComponent(String(rowId));
+		tr.setAttribute('aria-expanded', String(isActiveDetailRow));
+		tr.setAttribute('aria-keyshortcuts', 'Enter Space');
+		tr.addEventListener('keydown', event => {
+			if (event.target !== tr || !['Enter', ' '].includes(event.key)) return;
+			event.preventDefault();
+			tr.click();
+		});
+	}
+
 	if (isActiveDetailRow) {
 		tr.classList.add('mg-row-active');
 	}
@@ -715,26 +729,59 @@ function appendDataRow(tbody, row, grid, viewModel, renderColumns, rowDetailOpti
 		const detailPresentation = createRowDetailContent(row, grid, viewModel, renderColumns, rowDetailOptions);
 
 		if (detailPresentation?.content) {
-			const detailRow = createElement('tr', 'mg-detail-row');
-			const detailCell = createElement('td', 'mg-detail-cell');
-			const detailWrapper = createElement('div', 'mg-row-detail');
+			const retained = retainedDetail?.rowId === rowId ? retainedDetail : null;
+			const detailRow = retained?.row || createElement('tr', 'mg-detail-row');
+			const detailCell = retained?.wrapper.parentElement || createElement('td', 'mg-detail-cell');
+			const detailWrapper = retained?.wrapper || createElement('div', 'mg-row-detail');
 
+			detailRow.className = 'mg-detail-row';
+			detailWrapper.className = 'mg-row-detail';
+			detailWrapper.dataset.mgDetailRowId = String(rowId);
 			if (zebraClassNames.detailRowClassName) {
 				detailRow.classList.add(zebraClassNames.detailRowClassName);
 			}
 
 			detailCell.colSpan = Math.max(renderColumns.length, 1);
 			applyRowDetailPresentationClasses(detailWrapper, detailPresentation);
+			clearElement(detailWrapper);
 			appendContent(detailWrapper, detailPresentation.content);
-			detailCell.appendChild(detailWrapper);
-			detailRow.appendChild(detailCell);
-			tbody.appendChild(detailRow);
+			if (retained) {
+				// Removing or moving the actual fullscreen node would exit fullscreen.
+				tbody.appendChild(retained.marker);
+			}
+			else {
+				detailCell.appendChild(detailWrapper);
+				detailRow.appendChild(detailCell);
+				tbody.appendChild(detailRow);
+			}
+			if (rowDetailOptions.fullscreen) grid.execute('mountRowDetail', { row, rowId, wrapper: detailWrapper });
 		}
 	}
 }
 
+function getFullscreenDetail(tbody, grid, viewModel, options) {
+	if (!options.fullscreen || !tbody) return null;
+	const wrapper = document.fullscreenElement;
+	const row = wrapper?.closest('.mg-detail-row');
+	const rowId = getActiveDetailRowId(grid, options);
+	if (!wrapper?.classList.contains('mg-row-detail') || row?.parentNode !== tbody
+		|| rowId === null || wrapper.dataset.mgDetailRowId !== String(rowId)
+		|| !viewModel.rows.some(item => getRowDetailRowId(item, options) === rowId)) return null;
+	return { rowId, row, wrapper };
+}
+
 function renderBodyIntoTbody(tbody, grid, viewModel, renderColumns, rowDetailOptions, tableOptions, groupingOptions, groupingKey) {
-	clearElement(tbody);
+	const retained = getFullscreenDetail(tbody, grid, viewModel, rowDetailOptions);
+	const target = retained ? document.createDocumentFragment() : tbody;
+	if (retained) {
+		retained.marker = document.createComment('row detail');
+		for (const node of Array.from(tbody.childNodes)) {
+			if (node !== retained.row) node.remove();
+		}
+	}
+	else {
+		clearElement(tbody);
+	}
 
 	let visualRowNumber = 0;
 
@@ -742,14 +789,15 @@ function renderBodyIntoTbody(tbody, grid, viewModel, renderColumns, rowDetailOpt
 		visualRowNumber += 1;
 
 		appendDataRow(
-			tbody,
+			target,
 			row,
 			grid,
 			viewModel,
 			renderColumns,
 			rowDetailOptions,
 			tableOptions,
-			visualRowNumber
+			visualRowNumber,
+			retained
 		);
 	};
 
@@ -759,7 +807,7 @@ function renderBodyIntoTbody(tbody, grid, viewModel, renderColumns, rowDetailOpt
 		emptyCell.colSpan = Math.max(renderColumns.length, 1);
 		emptyCell.textContent = grid.getString('noRows');
 		emptyRow.appendChild(emptyCell);
-		tbody.appendChild(emptyRow);
+		target.appendChild(emptyRow);
 
 		return {
 			visualRowNumber
@@ -772,7 +820,7 @@ function renderBodyIntoTbody(tbody, grid, viewModel, renderColumns, rowDetailOpt
 		const groups = buildGroups(viewModel.rows, groupingKey);
 
 		groups.forEach((group) => {
-			tbody.appendChild(
+			target.appendChild(
 				createGroupHeaderRow(
 					renderColumns,
 					groupingField,
@@ -790,7 +838,7 @@ function renderBodyIntoTbody(tbody, grid, viewModel, renderColumns, rowDetailOpt
 			const summaryRow = createGroupSummaryRow(renderColumns, group.rows, groupingOptions, grid);
 
 			if (summaryRow) {
-				tbody.appendChild(summaryRow);
+				target.appendChild(summaryRow);
 			}
 		});
 	}
@@ -798,6 +846,19 @@ function renderBodyIntoTbody(tbody, grid, viewModel, renderColumns, rowDetailOpt
 		viewModel.rows.forEach((row) => {
 			appendNumberedDataRow(row);
 		});
+	}
+
+	if (retained) {
+		// Same normal row renderer, same detail element; replace only its siblings.
+		if (!target.contains(retained.marker)) retained.row.remove();
+		let beforeDetail = retained.row.parentNode === tbody;
+		for (const node of Array.from(target.childNodes)) {
+			if (node === retained.marker) {
+				beforeDetail = false;
+				continue;
+			}
+			tbody.insertBefore(node, beforeDetail ? retained.row : null);
+		}
 	}
 
 	return {
@@ -1143,9 +1204,18 @@ export class TableView {
 			return;
 		}
 
+		// A native fullscreen detail must not be detached during section/child
+		// updates or concurrent append. Structural changes still use the normal
+		// full table rebuild, which exits native fullscreen.
+		const retainsFullscreen = previousState?.mode === 'data'
+			&& previousState.renderSignature === renderSignature
+			&& previousState.headerStateSignature === headerStateSignature
+			&& getFullscreenDetail(previousState.tbody, grid, viewModel, rowDetailOptions);
 		if (
-			canRefreshBodyOnly(previousState, renderSignature, rowIdentities, groupingKey, headerStateSignature, viewModel)
-			&& shouldRefreshBodyOnly(previousState, activeDetailIdentities, detailStateSignature, textDisplaySignature, selectionSignature)
+			retainsFullscreen || (
+				canRefreshBodyOnly(previousState, renderSignature, rowIdentities, groupingKey, headerStateSignature, viewModel)
+				&& shouldRefreshBodyOnly(previousState, activeDetailIdentities, detailStateSignature, textDisplaySignature, selectionSignature)
+			)
 		) {
 			const preservedScrollTop = previousState.scroll.scrollTop;
 

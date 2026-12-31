@@ -43,3 +43,5 @@ export { InfiniteScrollPlugin } from './plugins/InfiniteScrollPlugin.js';
 export { createIcon, addControlIcon, createIconControl } from './utils/icons.js';
 
 export { createCellLabel, createCellPill, createCellPills, createStatusPill, createCellStepper, createCellSwitch } from './utils/cellPresentation.js';
+
+export { createRowDetailSections } from './utils/rowDetail.js';

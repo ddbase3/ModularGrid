@@ -341,6 +341,11 @@ const grid = new ModularGrid('#grid', {
 
 The plugin keeps the active row state in the shared grid state and stores per-row async detail cache entries with loading and error information.
 
+For inspection of large contracts, use `cache: false` to discard inactive details and invalidate obsolete in-flight replies. `clearOnAppend: false` keeps the open detail while infinite scrolling appends records when `clearOnDataReload: true` is configured. The normal row click (or Enter/Space on a focused row) toggles the detail without a separate control. `createRowDetailSections(context, sections, label)` uses the active entry's section state for button navigation.
+
+Opt in to native fullscreen using `fullscreen: { label, exitLabel, unavailableLabel, onError }` in rowDetail. Supply localized labels. The actual existing detail wrapper enters the browser Fullscreen API on a user gesture, with no dialog, backdrop or duplicate renderer. The wrapper fills the viewport edge to edge, retaining its normal internal detail padding. Its right-floating button toggles fullscreen; Escape is handled by the browser. The ordinary TableView renderer preserves the fullscreen DOM element during detail section changes, nested detail updates and appends. Fullscreen exits on row closure/change, data replacement or teardown; unsupported browser contexts disable the button rather than opening a substitute dialog. Existing configurations without the fullscreen option retain their layout. The development source and deployed assets must be identical.
+
+
 ## Grouping workbench demo
 
 The grouping infinite ajax demo is intentionally isolated from the original infinite ajax service.

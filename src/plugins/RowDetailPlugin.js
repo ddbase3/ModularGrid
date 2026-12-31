@@ -1,3 +1,5 @@
+import { addControlIcon } from '../utils/icons.js';
+
 function resolveOptions(context) {
 	return {
 		stateKey: 'detailView',
@@ -107,7 +109,7 @@ function buildChildEntryPatch(stateKey, sectionState, rowId, parentPath, childEn
 function buildClearedStatePatch(stateKey, sectionState, clearEntries = false) {
 	return buildStatePatch(stateKey, sectionState, {
 		rowId: null,
-		entries: clearEntries ? {} : cloneEntries(sectionState)
+		entries: clearEntries ? null : cloneEntries(sectionState)
 	});
 }
 
@@ -219,7 +221,7 @@ async function loadAsyncDetail(context, options, payloadInfo) {
 	const entryKey = String(rowId);
 	const existingEntry = sectionState.entries?.[entryKey] || null;
 
-	if (options.cache !== false && existingEntry?.status === 'loaded') {
+	if (existingEntry?.status === 'loading' || (options.cache !== false && existingEntry?.status === 'loaded')) {
 		return;
 	}
 
@@ -240,6 +242,7 @@ async function loadAsyncDetail(context, options, payloadInfo) {
 		stateKey
 	});
 
+	const generation = context._rowDetailLifetime.generation;
 	try {
 		const payload = await asyncDetail.load({
 			row: payloadInfo.row,
@@ -249,6 +252,7 @@ async function loadAsyncDetail(context, options, payloadInfo) {
 			parentPath: payloadInfo.parentPath
 		});
 
+		if (context._rowDetailLifetime.destroyed || context._rowDetailLifetime.generation !== generation) return;
 		const nextSectionState = context.peekState()[stateKey] || buildInitialState();
 
 		context.setState(
@@ -270,6 +274,7 @@ async function loadAsyncDetail(context, options, payloadInfo) {
 		});
 	}
 	catch (error) {
+		if (context._rowDetailLifetime.destroyed || context._rowDetailLifetime.generation !== generation) return;
 		const nextSectionState = context.peekState()[stateKey] || buildInitialState();
 
 		context.setState(
@@ -312,7 +317,7 @@ async function loadAsyncChildDetail(context, options, payloadInfo) {
 	const existingEntry = sectionState.entries?.[String(rowId)] || null;
 	const existingChildEntry = existingEntry?.childEntries?.[childEntryKey] || null;
 
-	if (options.cache !== false && existingChildEntry?.status === 'loaded') {
+	if (existingChildEntry?.status === 'loading' || (options.cache !== false && existingChildEntry?.status === 'loaded')) {
 		return;
 	}
 
@@ -338,6 +343,7 @@ async function loadAsyncChildDetail(context, options, payloadInfo) {
 		stateKey
 	});
 
+	const generation = context._rowDetailLifetime.generation;
 	try {
 		const payload = await asyncDetail.loadChildDetail({
 			row: payloadInfo.row,
@@ -349,11 +355,12 @@ async function loadAsyncChildDetail(context, options, payloadInfo) {
 			parentPath: childPath
 		});
 
+		if (context._rowDetailLifetime.destroyed || context._rowDetailLifetime.generation !== generation) return;
 		const nextSectionState = context.peekState()[stateKey] || buildInitialState();
 
 		context.setState(
 			buildChildEntryPatch(stateKey, nextSectionState, rowId, childPath, {
-				expanded: true,
+				expanded: nextSectionState.entries?.[String(rowId)]?.childEntries?.[childEntryKey]?.expanded === true,
 				status: 'loaded',
 				payload: payload ?? null,
 				error: null,
@@ -375,11 +382,12 @@ async function loadAsyncChildDetail(context, options, payloadInfo) {
 		});
 	}
 	catch (error) {
+		if (context._rowDetailLifetime.destroyed || context._rowDetailLifetime.generation !== generation) return;
 		const nextSectionState = context.peekState()[stateKey] || buildInitialState();
 
 		context.setState(
 			buildChildEntryPatch(stateKey, nextSectionState, rowId, childPath, {
-				expanded: true,
+				expanded: nextSectionState.entries?.[String(rowId)]?.childEntries?.[childEntryKey]?.expanded === true,
 				status: 'error',
 				payload: null,
 				error: normalizeErrorMessage(error, context),
@@ -402,6 +410,70 @@ async function loadAsyncChildDetail(context, options, payloadInfo) {
 	}
 }
 
+
+/**
+ * Fullscreen is owned by the browser. The target is the actual row detail
+ * element, not a dialog, overlay or copy of its state/content.
+ */
+function updateFullscreenControl(context) {
+	const active = context._rowDetailLifetime.fullscreen;
+	if (!active) return;
+	const config = resolveOptions(context).fullscreen;
+	const fullscreen = document.fullscreenElement === active.wrapper;
+	const available = typeof active.wrapper.requestFullscreen === 'function'
+		&& document.fullscreenEnabled !== false;
+	active.button.textContent = fullscreen ? config.exitLabel : config.label;
+	active.button.disabled = !available && !fullscreen;
+	active.button.setAttribute('aria-pressed', String(fullscreen));
+	active.button.title = active.button.disabled ? config.unavailableLabel : active.button.textContent;
+	addControlIcon(active.button, 'arrows-fullscreen');
+}
+
+function closeFullscreen(context) {
+	const active = context._rowDetailLifetime.fullscreen;
+	if (!active) return;
+	context._rowDetailLifetime.fullscreen = null;
+	if (document.fullscreenElement === active.wrapper && active.wrapper.isConnected) {
+		void document.exitFullscreen().catch(() => {
+			if (!context._rowDetailLifetime.destroyed && document.fullscreenElement === active.wrapper) {
+				resolveOptions(context).fullscreen.onError?.();
+			}
+		});
+	}
+}
+
+function mountFullscreenDetail(context, { rowId, wrapper }) {
+	const config = resolveOptions(context).fullscreen;
+	if (!config) return;
+	const lifetime = context._rowDetailLifetime;
+	const button = document.createElement('button');
+	button.type = 'button';
+	button.className = 'mg-button mg-row-detail-fullscreen-control';
+	button.dataset.mgFocusKey = 'detail-fullscreen-' + encodeURIComponent(String(rowId));
+	wrapper.classList.add('mg-row-detail-fullscreen-enabled');
+	wrapper.prepend(button);
+	lifetime.fullscreen = { rowId, wrapper, button };
+	updateFullscreenControl(context);
+
+	button.addEventListener('click', async () => {
+		if (lifetime.destroyed || !wrapper.isConnected || button.disabled) return;
+		try {
+			if (document.fullscreenElement === wrapper) {
+				await document.exitFullscreen();
+			}
+			else {
+				await wrapper.requestFullscreen();
+				// A tab/row can have been closed while the browser was entering fullscreen.
+				if ((lifetime.destroyed || lifetime.fullscreen?.wrapper !== wrapper)
+					&& document.fullscreenElement === wrapper) await document.exitFullscreen();
+			}
+		}
+		catch (error) {
+			if (!lifetime.destroyed) config.onError?.();
+		}
+	});
+}
+
 export const RowDetailPlugin = {
 	name: 'rowDetail',
 
@@ -410,6 +482,7 @@ export const RowDetailPlugin = {
 		const stateKey = options.stateKey || 'detailView';
 		const state = context.peekState();
 		const cleanup = [];
+		context._rowDetailLifetime = { destroyed: false, generation: 0, fullscreen: null };
 
 		if (!state[stateKey]) {
 			context.setState(buildStatePatch(stateKey, null));
@@ -417,7 +490,10 @@ export const RowDetailPlugin = {
 
 		if (options.clearOnDataReload === true) {
 			cleanup.push(
-				context.events.on('data:loading', () => {
+				context.events.on('data:loading', event => {
+					if (options.clearOnAppend === false && event?.mode === 'append') return;
+					if (options.cache === false) context._rowDetailLifetime.generation++;
+					closeFullscreen(context);
 					const currentState = context.peekState()[stateKey] || buildInitialState();
 					const shouldClearEntries = options.cache === false;
 
@@ -434,10 +510,27 @@ export const RowDetailPlugin = {
 			);
 		}
 
+		if (options.fullscreen) {
+			const onFullscreenChange = () => updateFullscreenControl(context);
+			document.addEventListener('fullscreenchange', onFullscreenChange);
+			cleanup.push(
+				() => document.removeEventListener('fullscreenchange', onFullscreenChange),
+				context.events.on('state:changed', () => {
+					const active = context._rowDetailLifetime.fullscreen;
+					if (active && context.peekState()[stateKey]?.rowId !== active.rowId) closeFullscreen(context);
+				})
+			);
+		}
+		if (options.cache === false) cleanup.push(context.events.on('grid:reset', event => {
+			if (event?.sections?.includes(stateKey)) context.execute('clearDetailRow');
+		}));
 		context._rowDetailCleanup = cleanup;
 	},
 
 	destroy(context) {
+		context._rowDetailLifetime.destroyed = true;
+		context._rowDetailLifetime.generation++;
+		closeFullscreen(context);
 		const cleanup = context._rowDetailCleanup || [];
 
 		cleanup.forEach((unsubscribe) => {
@@ -450,15 +543,31 @@ export const RowDetailPlugin = {
 	},
 
 	commands: {
+		mountRowDetail(context, payload) {
+			mountFullscreenDetail(context, payload);
+			return context.grid;
+		},
+
+		setDetailSection(context, { rowId, section }) {
+			const options = resolveOptions(context);
+			const stateKey = options.stateKey || 'detailView';
+			const state = context.peekState()[stateKey] || buildInitialState();
+			if (state.rowId !== rowId || typeof section !== 'string') return context.grid;
+			context.setState(buildEntryPatch(stateKey, state, rowId, { section }));
+			return context.grid;
+		},
+
 		setDetailRow(context, payload = null) {
 			const options = resolveOptions(context);
 			const stateKey = options.stateKey || 'detailView';
 			const normalizedPayload = normalizePayload(payload, options, context);
 			const sectionState = context.peekState()[stateKey] || buildInitialState();
+			if (options.cache === false && sectionState.rowId !== normalizedPayload.rowId) context._rowDetailLifetime.generation++;
 
 			context.setState(
 				buildStatePatch(stateKey, sectionState, {
-					rowId: normalizedPayload.rowId
+					rowId: normalizedPayload.rowId,
+					...(options.cache === false && sectionState.rowId !== normalizedPayload.rowId ? { entries: null } : {})
 				})
 			);
 
@@ -480,9 +589,11 @@ export const RowDetailPlugin = {
 			const stateKey = options.stateKey || 'detailView';
 			const sectionState = context.peekState()[stateKey] || buildInitialState();
 
+			if (options.cache === false) context._rowDetailLifetime.generation++;
 			context.setState(
 				buildStatePatch(stateKey, sectionState, {
-					rowId: null
+					rowId: null,
+					...(options.cache === false ? { entries: null } : {})
 				})
 			);
 
@@ -503,9 +614,11 @@ export const RowDetailPlugin = {
 			const currentRowId = sectionState?.rowId ?? null;
 			const nextRowId = currentRowId === normalizedPayload.rowId ? null : normalizedPayload.rowId;
 
+			if (options.cache === false) context._rowDetailLifetime.generation++;
 			context.setState(
 				buildStatePatch(stateKey, sectionState, {
-					rowId: nextRowId
+					rowId: nextRowId,
+					...(options.cache === false ? { entries: null } : {})
 				})
 			);
 

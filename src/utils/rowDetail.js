@@ -711,6 +711,7 @@ export function getActiveDetailStateSignature(grid, rows, options) {
 	return JSON.stringify({
 		rowId: activeRowId,
 		status: entry?.status || 'idle',
+		section: entry?.section || '',
 		error: entry?.error || null,
 		level: Number(entry?.level) || Number(options.level) || 1,
 		hasPayload: entry?.payload !== null && entry?.payload !== undefined,
@@ -750,3 +751,30 @@ export function createRowDetailContent(row, grid, viewModel, columns, options) {
 	);
 }
 
+
+
+/** Render a single active section using the existing detail entry state. */
+export function createRowDetailSections(context, sections, label) {
+	const root = document.createElement('div');
+	const bar = document.createElement('div');
+	bar.className = 'mg-row-detail-sections';
+	bar.setAttribute('role', 'group');
+	bar.setAttribute('aria-label', label);
+	const active = sections.find(item => item.key === context.entry?.section) || sections[0];
+	for (const section of sections) {
+		const button = document.createElement('button');
+		button.type = 'button';
+		button.className = 'mg-button';
+		button.textContent = section.label;
+		button.setAttribute('aria-pressed', String(section === active));
+		button.dataset.mgFocusKey = 'detail-section-' + section.key;
+		button.addEventListener('click', () => context.grid.execute('setDetailSection', { rowId: context.rowId, section: section.key }));
+		bar.appendChild(button);
+	}
+	const panel = document.createElement('section');
+	panel.className = 'mg-row-detail-section';
+	panel.setAttribute('aria-label', active.label);
+	appendContent(panel, active.render());
+	root.append(bar, panel);
+	return root;
+}
